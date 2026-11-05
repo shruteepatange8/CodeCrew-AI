@@ -1,13 +1,17 @@
 import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Terminal, Plus, LayoutDashboard, Cpu, CheckCircle2, AlertCircle } from 'lucide-react';
-import { useProjects } from '../hooks/useProjects';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Terminal, Plus, LayoutDashboard, LogIn, LogOut } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 export const Header = () => {
   const location = useLocation();
-  const { healthStatus } = useProjects();
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
 
-  const isOnline = healthStatus?.status === 'ok';
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/login');
+  };
 
   return (
     <header className="sticky top-0 z-50 glass-panel border-b border-slate-800/80 bg-slate-950/80">
@@ -32,47 +36,67 @@ export const Header = () => {
 
           {/* Navigation Links */}
           <nav className="flex items-center gap-1 sm:gap-2">
-            <Link
-              to="/dashboard"
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
-                location.pathname === '/dashboard'
-                  ? 'bg-slate-800 text-white border border-slate-700'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-900'
-              }`}
-            >
-              <LayoutDashboard className="w-4 h-4 text-brand-400" />
-              <span>Dashboard</span>
-            </Link>
+            {user ? (
+              <>
+                <Link
+                  to="/dashboard"
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
+                    location.pathname === '/dashboard'
+                      ? 'bg-slate-800 text-white border border-slate-700'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                  }`}
+                >
+                  <LayoutDashboard className="w-4 h-4 text-brand-400" />
+                  <span>Dashboard</span>
+                </Link>
 
-            <Link
-              to="/create"
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
-                location.pathname === '/create'
-                  ? 'bg-brand-600 text-white shadow-md shadow-brand-600/30'
-                  : 'bg-brand-600/90 text-white hover:bg-brand-500'
-              }`}
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Project</span>
-            </Link>
+                <Link
+                  to="/create"
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
+                    location.pathname === '/create'
+                      ? 'bg-brand-600 text-white shadow-md shadow-brand-600/30'
+                      : 'bg-brand-600/90 text-white hover:bg-brand-500'
+                  }`}
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>New Project</span>
+                </Link>
+                <button
+                  onClick={handleSignOut}
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-slate-400 hover:text-white hover:bg-slate-900"
+                  title={`Sign out ${user.displayName || user.email}`}
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span className="hidden md:inline">Sign out</span>
+                </button>
+              </>
+            ) : (
+              <Link
+                to="/login"
+                className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-brand-600/90 text-white hover:bg-brand-500 text-xs sm:text-sm font-medium"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Sign in</span>
+              </Link>
+            )}
           </nav>
 
-          {/* API Health Status Indicator */}
-          <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-xs">
-            <Cpu className="w-3.5 h-3.5 text-slate-400" />
-            <span className="text-slate-400 font-mono text-[11px]">API:</span>
-            {isOnline ? (
-              <div className="flex items-center gap-1.5 text-emerald-400 font-medium text-[11px]">
-                <CheckCircle2 className="w-3 h-3" />
-                <span>Online</span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 text-rose-400 font-medium text-[11px]">
-                <AlertCircle className="w-3 h-3" />
-                <span>Connecting...</span>
-              </div>
-            )}
-          </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
         </div>
       </div>

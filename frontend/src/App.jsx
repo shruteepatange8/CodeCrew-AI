@@ -5,6 +5,14 @@ import { LandingPage } from './pages/LandingPage';
 import { Dashboard } from './pages/Dashboard';
 import { CreateProjectPage } from './pages/CreateProjectPage';
 import { ProjectWorkspace } from './pages/ProjectWorkspace';
+import { AuthPage } from './pages/AuthPage';
+import { RequireAuth } from './components/RequireAuth';
+
+const ProtectedLayout = ({ children, hideFooter = false }) => (
+  <RequireAuth>
+    <MainLayout hideFooter={hideFooter}>{children}</MainLayout>
+  </RequireAuth>
+);
 
 export default function App() {
   return (
@@ -18,28 +26,32 @@ export default function App() {
         }
       />
       <Route
-        path="/dashboard"
+        path="/login"
         element={
           <MainLayout>
-            <Dashboard />
+            <AuthPage mode="login" />
           </MainLayout>
         }
+      />
+      <Route
+        path="/register"
+        element={
+          <MainLayout>
+            <AuthPage mode="register" />
+          </MainLayout>
+        }
+      />
+      <Route
+        path="/dashboard"
+        element={<ProtectedLayout><Dashboard /></ProtectedLayout>}
       />
       <Route
         path="/create"
-        element={
-          <MainLayout>
-            <CreateProjectPage />
-          </MainLayout>
-        }
+        element={<ProtectedLayout><CreateProjectPage /></ProtectedLayout>}
       />
       <Route
         path="/workspace/:id"
-        element={
-          <MainLayout hideFooter={true}>
-            <ProjectWorkspace />
-          </MainLayout>
-        }
+        element={<ProtectedLayout hideFooter={true}><ProjectWorkspace /></ProtectedLayout>}
       />
     </Routes>
   );

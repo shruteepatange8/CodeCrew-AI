@@ -42,8 +42,10 @@ export const CreateProjectPage = () => {
 
     try {
       const created = await createProject(formData);
+      console.log('Project created response:', created);
       setSuccessMessage(`Project '${created.name}' created successfully! Redirecting to Workspace...`);
       setTimeout(() => {
+        console.log('Navigating to workspace with id:', created.id);
         navigate(`/workspace/${created.id}`);
       }, 1200);
     } catch (err) {

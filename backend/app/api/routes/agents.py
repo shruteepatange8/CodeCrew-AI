@@ -1,5 +1,6 @@
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
+from app.dependencies.auth import get_current_user
 from sqlalchemy.orm import Session
 import logging
 from app.database.session import get_db
@@ -8,7 +9,7 @@ from app.schemas.agent_testing import AgentTestingResponse
 from app.schemas.debugger import DebugRequest, DebugResponse
 from app.services import agent_service
 
-router = APIRouter(prefix="/projects", tags=["Agents"])
+router = APIRouter(prefix="/projects", tags=["Agents"], dependencies=[Depends(get_current_user)])
 logger = logging.getLogger(__name__)
 
 

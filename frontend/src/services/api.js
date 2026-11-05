@@ -11,6 +11,22 @@ const api = axios.create({
 });
 
 // Response interceptor for graceful error handling
+
+// Request interceptor to attach Firebase ID token
+api.interceptors.request.use(async (config) => {
+  try {
+    const user = (await import('../firebase')).auth.currentUser;
+    if (user) {
+      const { getIdToken } = await import('firebase/auth');
+      const token = await getIdToken(user);
+      config.headers = config.headers || {};
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  } catch (e) {
+    console.error('Failed to attach auth token', e);
+  }
+  return config;
+}, (error) => Promise.reject(error));
 api.interceptors.response.use(
   (response) => response,
   (error) => {

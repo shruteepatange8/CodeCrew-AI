@@ -1,9 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { projectService } from '../services/projectService';
+import { useAuth } from './AuthContext';
 
 const ProjectContext = createContext(null);
 
 export const ProjectProvider = ({ children }) => {
+  const { user } = useAuth();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -60,9 +62,14 @@ export const ProjectProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    if (!user) {
+      setProjects([]);
+      setHealthStatus(null);
+      return;
+    }
     checkHealth();
     fetchProjects();
-  }, [checkHealth, fetchProjects]);
+  }, [checkHealth, fetchProjects, user]);
 
   return (
     <ProjectContext.Provider

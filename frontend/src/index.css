@@ -37,3 +37,7 @@
 .code-glow {
   box-shadow: 0 0 25px -5px rgba(59, 130, 246, 0.25);
 }
+
+.auth-input {
+  @apply w-full h-11 rounded-xl bg-slate-950 border border-slate-700 px-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500/40 transition-colors;
+}

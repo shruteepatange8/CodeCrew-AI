@@ -45,6 +45,7 @@ export const ProjectWorkspace = () => {
   const [agentMessages, setAgentMessages] = useState([]);
   const [plannerResult, setPlannerResult] = useState(null);
   const [architectResult, setArchitectResult] = useState(null);
+  const [completedAgents, setCompletedAgents] = useState([]);
   const [analysisError, setAnalysisError] = useState(null);
   const [generatedFiles, setGeneratedFiles] = useState([]);
   const [selectedFileContent, setSelectedFileContent] = useState('');
@@ -116,6 +117,7 @@ export const ProjectWorkspace = () => {
 
   const handleRunAnalysis = async () => {
     setAnalyzing(true);
+    setCompletedAgents([]);
     setAnalysisError(null);
     setAgentStatus('running');
     setCurrentAgent('planner');
@@ -130,6 +132,11 @@ export const ProjectWorkspace = () => {
         setCurrentAgent('architect');
         setAgentMessages((prev) => [...prev, '[Architect Agent]: Designing system components & schema from planner context...']);
       }, 2500);
+        // Simulate Developer Agent start after architect completes
+        setTimeout(() => {
+          setCurrentAgent('developer');
+          setAgentMessages((prev) => [...prev, '[Developer Agent]: Generating project code based on architecture...']);
+        }, 5000);
 
       const result = await agentService.analyzeProject(id);
 
@@ -141,6 +148,14 @@ export const ProjectWorkspace = () => {
         setCurrentAgent('testing');
         setAgentMessages(result.agent_messages || ['[System]: Multi-Agent Analysis Completed Successfully.']);
         setProject((prev) => ({ ...prev, status: 'completed' }));
+        // Mark planner and architect as completed
+        setCompletedAgents((prev) => {
+          const newSet = new Set(prev);
+          newSet.add('planner');
+          newSet.add('architect');
+          newSet.add('developer');
+          return Array.from(newSet);
+        });
 
         if (result.generated_files && result.generated_files.length > 0) {
           const firstFile = result.generated_files[0];
@@ -194,6 +209,14 @@ export const ProjectWorkspace = () => {
           `[Testing Agent]: Execution finished: ${result.test_summary?.passed || 0} passed, ${result.test_summary?.failed || 0} failed.`
         ]);
         setActiveTab('testing');
+        if (result.status !== 'failed') {
+          // Mark testing agent as completed
+          setCompletedAgents((prev) => {
+            const newSet = new Set(prev);
+            newSet.add('testing');
+            return Array.from(newSet);
+          });
+        }
       } else {
         setAgentStatus('failed');
         setAnalysisError(result.error || 'Testing Agent execution failed.');
@@ -453,6 +476,7 @@ export const ProjectWorkspace = () => {
             currentAgent={currentAgent}
             agentStatus={agentStatus}
             agentMessages={agentMessages}
+            completedAgents={completedAgents}
           />
         </div>
 

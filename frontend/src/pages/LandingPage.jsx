@@ -13,12 +13,7 @@ export const LandingPage = () => {
 
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
           
-          {/* Tagline Badge */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-xs text-brand-400 font-mono mb-8 shadow-sm">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Generative AI Multi-Agent Software Engineering Platform</span>
-          </div>
-
+          
           {/* Main Title */}
           <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white mb-6 leading-tight">
             CodeCrew <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-400 via-indigo-400 to-purple-400">AI</span>

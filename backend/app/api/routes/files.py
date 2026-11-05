@@ -1,13 +1,14 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from app.dependencies.auth import get_current_user
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.schemas.developer import ProjectFileResponse, ProjectFileSummary
 from app.services.project_file_service import get_project_file, list_project_files, persist_generated_files
 
-router = APIRouter(prefix="/projects", tags=["Project Files"])
+router = APIRouter(prefix="/projects", tags=["Project Files"], dependencies=[Depends(get_current_user)])
 
 
 @router.get("/{project_id}/files", response_model=List[ProjectFileSummary], summary="List generated project files")

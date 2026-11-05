@@ -1,7 +1,21 @@
 import React from 'react';
 import { Bot, Shield, Code, Bug, CheckCircle, Clock, FileText, Loader2, AlertCircle } from 'lucide-react';
 
-export const AgentActivity = ({ currentAgent, agentStatus, agentMessages = [] }) => {
+export const AgentActivity = ({ currentAgent, agentStatus, agentMessages = [], completedAgents = [] }) => {
+  // Helper to render status pill for each agent
+  const getAgentStatePill = (id) => {
+    if (completedAgents.includes(id)) {
+      return <span className="text-[10px] font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">Completed</span>;
+    }
+    if (currentAgent === id && agentStatus === 'running') {
+      return <span className="text-[10px] font-mono text-slate-400 bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500">Running</span>;
+    }
+    if (currentAgent === id && agentStatus === 'failed') {
+      return <span className="text-[10px] font-mono text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500">Failed</span>;
+    }
+    // default standby
+    return <span className="text-[10px] font-mono text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Standby</span>;
+  };
   const activeAgentOrder = ['planner', 'architect', 'developer', 'testing'];
   const currentAgentIndex = activeAgentOrder.indexOf(currentAgent);
   const agents = [
@@ -63,46 +77,7 @@ export const AgentActivity = ({ currentAgent, agentStatus, agentMessages = [] })
     },
   ];
 
-  const getAgentStatePill = (agentId) => {
-    if (agentStatus === 'running' && currentAgent === agentId) {
-      return (
-        <span className="inline-flex items-center gap-1 text-[10px] font-mono text-brand-400 bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/30 animate-pulse">
-          <Loader2 className="w-2.5 h-2.5 animate-spin" />
-          <span>Running...</span>
-        </span>
-      );
-    }
 
-    if (
-      agentStatus === 'completed' &&
-      activeAgentOrder.indexOf(agentId) !== -1 &&
-      currentAgentIndex !== -1 &&
-      activeAgentOrder.indexOf(agentId) <= currentAgentIndex
-    ) {
-      return (
-        <span className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30">
-          <CheckCircle className="w-2.5 h-2.5" />
-          <span>Completed</span>
-        </span>
-      );
-    }
-
-    if (agentStatus === 'failed' && currentAgent === agentId) {
-      return (
-        <span className="inline-flex items-center gap-1 text-[10px] font-mono text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/30">
-          <AlertCircle className="w-2.5 h-2.5" />
-          <span>Failed</span>
-        </span>
-      );
-    }
-
-    return (
-      <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
-        <Clock className="w-2.5 h-2.5" />
-        <span>Standby</span>
-      </span>
-    );
-  };
 
   return (
     <div className="h-full min-h-0 flex flex-col bg-slate-900/90 border-l border-slate-800/80">
