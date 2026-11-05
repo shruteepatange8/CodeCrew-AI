@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # CodeCrew AI — Multi-Agent Software Engineering Platform
 
 > **Current Phase: Phase 5 — Debugger / Self-Correction**
@@ -203,3 +204,6 @@ Update `backend/.env` with `DATABASE_URL=postgresql://codecrew:codecrew_secret_p
 - **Phase 2 — Multi-Agent Crew & Workflows**: Implement Architect, Developer, Tester, Debugger, and Security agents using LangGraph.
 - **Phase 3 — Code Indexing & RAG**: Implement vector storage and codebase context retrieval.
 - **Phase 4 — Execution & Security Sandbox**: Automated container execution, test runner, and security vulnerability scanning.
+=======
+# codecrew-ai
+>>>>>>> 850f1526136ae88df52c735d9312a62af8718c84
