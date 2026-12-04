@@ -1,211 +1,333 @@
-# CodeCrew AI — Multi-Agent Software Engineering Platform
+# CodeCrew AI 🚀
+### A Generative AI-Powered Multi-Agent Software Engineering Platform
 
-> **Current Phase: Phase 5 — Debugger / Self-Correction**
+CodeCrew AI is an AI-powered software engineering platform that uses specialized AI agents to automate and streamline the software development lifecycle. Users can describe their software requirements in natural language, and the platform coordinates multiple agents to plan, design, develop, test, debug, review, and document software projects.
 
----
-
-## 1. Project Overview
-
-**CodeCrew AI** is a Generative AI-powered multi-agent software engineering platform. The platform enables developers and product managers to input software requirements in natural language and automatically orchestrate specialized AI agents to plan, architect, generate, test, debug, secure, and document software codebases.
+> **Project Status:** Phase 5 — Debugger & Self-Correction
 
 ---
 
-## 2. Project Objective
+## 📌 Table of Contents
 
-The goal of CodeCrew AI is to streamline full-stack software development by acting as an autonomous AI engineering team in a box. Rather than relying on simple single-prompt chatbot generation, CodeCrew AI divides engineering responsibilities among distinct, collaborative agents (Architect, Developer, Tester, Security Analyst, and Debugger).
+1. [Overview](#-overview)
+2. [Project Objectives](#-project-objectives)
+3. [Key Features](#-key-features)
+4. [Technology Stack](#-technology-stack)
+5. [Multi-Agent Architecture](#-multi-agent-architecture)
+6. [Project Structure](#-project-structure)
+7. [Getting Started](#-getting-started)
+8. [Environment Configuration](#-environment-configuration)
+9. [Running the Application](#-running-the-application)
+10. [Testing](#-testing)
+11. [Current Development Status](#-current-development-status)
+12. [Future Enhancements](#-future-enhancements)
 
 ---
 
-## 3. Technology Stack
+## 💡 Overview
+
+Traditional AI coding assistants often rely on a single prompt-response workflow. CodeCrew AI takes a different approach by dividing software engineering responsibilities among specialized AI agents.
+
+Each agent handles a specific stage of development and collaborates with other agents through a coordinated workflow powered by **LangGraph**.
+
+The platform aims to provide an autonomous AI engineering environment capable of understanding requirements, generating code, executing tests, identifying errors, applying corrections, and producing development documentation.
+
+## 🎯 Project Objectives
+
+- Automate repetitive software development tasks using Generative AI.
+- Convert natural-language requirements into structured development plans.
+- Coordinate specialized AI agents through multi-agent workflows.
+- Generate and validate code using automated testing.
+- Retrieve relevant project context using Retrieval-Augmented Generation (RAG).
+- Detect and correct code errors through iterative debugging.
+- Improve software development productivity through an integrated AI workspace.
+
+## ✨ Key Features
+
+- **Multi-Agent Orchestration:** Coordinates specialized agents using LangGraph.
+- **Requirement Analysis:** Converts user requirements into structured development tasks.
+- **AI Code Generation:** Generates project code based on the planned architecture.
+- **Retrieval-Augmented Generation:** Retrieves relevant context from indexed project information.
+- **Automated Testing:** Executes generated tests and evaluates their results.
+- **Self-Correction:** Uses debugging feedback to generate and validate source-code patches.
+- **Code Review:** Supports review of generated code.
+- **Project Workspace:** Provides a centralized environment for managing development projects.
+- **Docker-Based Execution:** Supports isolated execution environments for generated code.
+
+## 🛠 Technology Stack
 
 ### Frontend
-- **Framework**: React.js 18
-- **Build Tool**: Vite
-- **Styling**: Tailwind CSS
-- **Routing**: React Router DOM (v6)
-- **HTTP Client**: Axios
+- React.js
+- JavaScript
+- Vite
+- Tailwind CSS
+- Axios
 
 ### Backend
-- **Language**: Python 3.10+
-- **Framework**: FastAPI
-- **Data Validation**: Pydantic v2 & Pydantic Settings
-- **ORM Layer**: SQLAlchemy 2.0
-- **Database**: PostgreSQL (with SQLite fallback for local testing)
+- Python
+- FastAPI
+- Pydantic
+- SQLAlchemy
 
-### Infrastructure & Development
-- **Database Container**: Docker Compose (PostgreSQL 15 Alpine)
-- **Version Control**: Git
-- **Testing**: pytest & FastAPI TestClient
+### AI & Agent Development
+- Generative AI
+- Google Gemini API
+- LangGraph
+- Retrieval-Augmented Generation (RAG)
+- Embeddings
+- Vector Search
 
----
+### Database & Infrastructure
+- SQLite
+- Docker
+- Git & GitHub
 
-## 4. Folder Structure
+### Testing
+- pytest
+- FastAPI TestClient
+
+## 🤖 Multi-Agent Architecture
+
+CodeCrew AI follows a modular multi-agent architecture in which each agent is responsible for a specialized software engineering task.
+
+| Agent | Responsibility |
+|---|---|
+| Planner Agent | Analyzes requirements and creates development tasks |
+| Architect Agent | Defines system architecture and technical design |
+| Developer Agent | Generates application source code |
+| Testing Agent | Creates and executes tests |
+| Reviewer Agent | Reviews generated code and identifies potential issues |
+| Debugger Agent | Analyzes failures and applies validated code corrections |
+| Documentation Agent | Generates project documentation |
+| Deployment Agent | Assists with deployment-related workflows |
+
+The agents collaborate through LangGraph-based workflows, allowing the development process to be organized into structured and coordinated steps.
+
+## 📁 Project Structure
 
 ```text
-codecrew-ai/
+CodeCrew-AI/
 │
-├── frontend/                  # React + Vite + Tailwind CSS
-│   ├── src/
-│   │   ├── components/        # Header, Footer, StatusBadge, ProjectCard, FileExplorer, CodeEditor, AgentActivity
-│   │   ├── pages/             # LandingPage, Dashboard, CreateProjectPage, ProjectWorkspace
-│   │   ├── layouts/           # MainLayout
-│   │   ├── services/          # Axios instance (api.js) and projectService.js
-│   │   ├── hooks/             # Custom useProjects hook
-│   │   ├── context/           # ProjectContext state management
-│   │   ├── utils/             # Formatters and status color configs
-│   │   ├── App.jsx            # Application route definitions
-│   │   └── main.jsx           # Entry point
-│   ├── package.json
-│   ├── vite.config.js
-│   ├── tailwind.config.js
-│   └── index.html
-│
-├── backend/                   # Python FastAPI service
+├── backend/
 │   ├── app/
-│   │   ├── api/
-│   │   │   └── routes/        # health.py, projects.py
-│   │   ├── core/              # config.py (Pydantic Settings)
-│   │   ├── database/          # base.py, session.py
-│   │   ├── models/            # project.py (SQLAlchemy ORM)
-│   │   ├── schemas/           # project.py (Pydantic schemas)
-│   │   ├── services/          # project_service.py (CRUD business logic)
-│   │   ├── agents/            # [Phase 2 Placeholder] Multi-agent orchestration
-│   │   └── main.py            # FastAPI application entry point
-│   ├── tests/                 # Unit & integration tests (test_health.py, test_projects.py)
-│   ├── requirements.txt       # Python dependencies
-│   └── .env.example           # Environment template
+│   │   ├── agents/          # Specialized AI agents and workflows
+│   │   ├── api/             # FastAPI routes and endpoints
+│   │   ├── core/            # Application configuration
+│   │   ├── database/        # Database connection and session
+│   │   ├── models/          # SQLAlchemy models
+│   │   ├── schemas/         # Pydantic schemas
+│   │   ├── services/        # Business logic
+│   │   └── main.py          # FastAPI application entry point
+│   │
+│   ├── tests/               # Backend test suite
+│   ├── requirements.txt
+│   └── .env.example
 │
-├── docs/                      # Architectural docs & roadmap
-│   └── architecture.md
-├── docker-compose.yml         # PostgreSQL container service configuration
-├── .gitignore                 # Git ignore rules
-└── README.md                  # Project documentation
+├── frontend/
+│   ├── src/
+│   │   ├── components/      # Reusable UI components
+│   │   ├── pages/           # Application pages
+│   │   ├── layouts/         # Page layouts
+│   │   ├── services/        # API integration
+│   │   ├── hooks/           # Custom React hooks
+│   │   ├── context/         # Application state
+│   │   └── utils/           # Utility functions
+│   │
+│   ├── package.json
+│   └── vite.config.js
+│
+├── docs/                    # Technical documentation
+├── rag_data/                # RAG-related data
+├── docker-compose.yml
+├── .gitignore
+└── README.md
 ```
 
----
+## 🚀 Getting Started
 
-## 5. Environment Variables
+### Prerequisites
 
-Create `.env` inside `backend/`:
+Make sure the following tools are installed:
 
-```env
-PROJECT_NAME="CodeCrew AI"
-API_V1_STR="/api"
-SECRET_KEY="dev_secret_key_codecrew_ai"
-CORS_ORIGINS=["http://localhost:5173", "http://127.0.0.1:5173"]
+- Python 3.10 or later
+- Node.js and npm
+- Git
+- Docker (optional, depending on the execution workflow)
 
-# PostgreSQL Database URL
-DATABASE_URL=postgresql://codecrew:codecrew_secret_password@localhost:5432/codecrew_db
-
-# Or SQLite for frictionless zero-config local testing:
-# DATABASE_URL=sqlite:///./codecrew.db
-
-# Reserved for Future Phases
-LLM_API_KEY=your_llm_api_key_here
-LLM_MODEL=gpt-4o
-
-# Debugger self-correction limit (0-8; default 3)
-DEBUG_MAX_ITERATIONS=3
-```
-
----
-
-## Phase 5: Debugger and Self-Correction
-
-The Debugger Agent accepts a persisted failed test run through
-`POST /api/projects/{project_id}/agents/debug`. It deterministically classifies
-failures, sends only the failing test, traceback, and relevant generated source
-to the configured LLM provider, and validates exact source patches before
-writing them. Python patches must remain syntactically valid.
-
-Debugging is bounded by `DEBUG_MAX_ITERATIONS` (default three, maximum eight).
-Absolute paths, traversal, symlink
-targets, missing files, stale `original_code`, invalid syntax, test edits, and
-shell execution are rejected. Each iteration is recorded in `debug_sessions`
-with its root cause, affected files, patch status, and retest result.
-
----
-
-## 6. How to Run the Application
-
-### Option A: Standard Local Execution
-
-#### 1. Backend Setup (FastAPI)
+### 1. Clone the Repository
 
 ```bash
-# Navigate to backend
+git clone https://github.com/prathamesh0416/CodeCrew-AI.git
+cd CodeCrew-AI
+```
+
+### 2. Backend Setup
+
+```bash
 cd backend
 
-# Create and activate virtual environment
+# Create a virtual environment
 python -m venv venv
 
-# On Windows:
+# Activate on Windows
 venv\Scripts\activate
-# On macOS/Linux:
+
+# Activate on macOS/Linux
 source venv/bin/activate
 
 # Install dependencies
 pip install -r requirements.txt
+```
 
-# Start FastAPI dev server
+### 3. Configure Environment Variables
+
+Create a `.env` file inside the `backend/` directory using `.env.example` as a reference.
+
+Add your required API credentials and application configuration.
+
+### 4. Start the Backend
+
+```bash
 python run_dev.py
 ```
-`python run_dev.py` enables Uvicorn reload for backend source changes while excluding
-`backend/generated_projects/`, generated virtual environments, caches, databases, and test reports.
-Backend server will run at: `http://localhost:8001`
-Swagger API Docs: `http://localhost:8001/docs`
 
-#### 2. Frontend Setup (React + Vite)
+Backend API:
+
+```text
+http://127.0.0.1:8001
+```
+
+API documentation:
+
+```text
+http://127.0.0.1:8001/docs
+```
+
+### 5. Frontend Setup
+
+Open a separate terminal:
 
 ```bash
-# Open a new terminal and navigate to frontend
 cd frontend
 
-# Install node packages
+# Install dependencies
 npm install
 
-# Start Vite development server
+# Start development server
 npm run dev
 ```
-Frontend app will run at: `http://localhost:5173`
 
----
+Frontend application:
 
-### Option B: Optional PostgreSQL Database (via Docker)
-
-To run a dedicated PostgreSQL instance using Docker:
-
-```bash
-# From project root
-docker-compose up -d
+```text
+http://localhost:5173
 ```
 
-Update `backend/.env` with `DATABASE_URL=postgresql://codecrew:codecrew_secret_password@localhost:5432/codecrew_db`.
+## ⚙️ Environment Configuration
+
+Use `backend/.env.example` as the template for your local environment configuration.
+
+Typical configuration variables include:
+
+```env
+PROJECT_NAME="CodeCrew AI"
+API_V1_STR="/api"
+
+# Application security
+SECRET_KEY=your_secret_key
+
+# Frontend origins
+CORS_ORIGINS=["http://localhost:5173","http://127.0.0.1:5173"]
+
+# Database
+DATABASE_URL=sqlite:///./codecrew.db
+
+# AI provider configuration
+GEMINI_API_KEY=your_gemini_api_key
+
+# Debugger configuration
+DEBUG_MAX_ITERATIONS=3
+```
+
+**Important:** Use your actual environment variable names from `backend/.env.example`. Never commit real API keys, passwords, or secret credentials to GitHub.
+
+## ▶️ Running with Docker
+
+Docker can be used for isolated execution workflows and supporting infrastructure.
+
+From the project root:
+
+```bash
+docker compose up -d
+```
+
+Use the Docker configuration provided in the repository for the services required by your setup.
+
+## 🧪 Testing
+
+CodeCrew AI includes automated backend tests using pytest and FastAPI TestClient.
+
+Run the test suite from the backend directory:
+
+```bash
+pytest
+```
+
+To run tests with detailed output:
+
+```bash
+pytest -v
+```
+
+## 📊 Current Development Status
+
+The project has progressed through the core multi-agent development workflow and is currently focused on **Phase 5 — Debugger and Self-Correction**.
+
+The current debugging workflow:
+
+1. Receives a persisted failed test run.
+2. Classifies the failure and identifies relevant source files.
+3. Sends the failing test, traceback, and relevant source context to the configured LLM provider.
+4. Validates the proposed source-code patch.
+5. Checks Python syntax before applying the patch.
+6. Runs tests again to evaluate whether the correction worked.
+7. Records debugging iterations and their results.
+
+### Debugger Safety Mechanisms
+
+The debugger implements safeguards to prevent unsafe modifications:
+
+- Rejects absolute paths and directory traversal.
+- Rejects symlink targets and missing files.
+- Checks original source content to prevent stale patches.
+- Validates Python syntax before applying changes.
+- Prevents modifications to test files.
+- Does not permit shell-command execution through the patch workflow.
+- Limits correction attempts using `DEBUG_MAX_ITERATIONS` (default: 3, maximum: 8).
+
+Each debugging iteration is recorded in the `debug_sessions` database records, including its root cause, affected files, patch status, and retest result.
+
+## 🔮 Future Enhancements
+
+Potential areas for further development include:
+
+- Enhanced multi-agent collaboration and task planning.
+- Improved codebase indexing and retrieval accuracy.
+- More comprehensive security analysis.
+- Support for additional LLM providers.
+- Advanced code execution and deployment workflows.
+- Improved monitoring and observability.
+- More extensive integration and end-to-end testing.
 
 ---
 
-## 7. Current Implemented Features (Phase 1)
+## 👨‍💻 Author
 
-- [x] **FastAPI REST API**: Configured with CORS, environment settings via Pydantic, and modular routing.
-- [x] **Health Check Endpoint**: `GET /api/health` returning service status.
-- [x] **Database & ORM**: SQLAlchemy `Project` model with full schema validation (`id`, `name`, `description`, `requirement`, `technology_stack`, `status`, `created_at`, `updated_at`).
-- [x] **Project CRUD APIs**:
-  - `POST /api/projects`
-  - `GET /api/projects`
-  - `GET /api/projects/{id}`
-  - `PUT /api/projects/{id}`
-  - `DELETE /api/projects/{id}`
-- [x] **React Developer Portal**:
-  - **Landing Page**: Platform hero section with feature highlights.
-  - **Dashboard**: Real-time project overview metrics, search, filtering, status badges, and project cards.
-  - **Create Project Form**: Interactive requirement input form with example quick-fill ("Student Management System"), saving to backend via Axios.
-  - **Project Workspace**: Developer tool IDE placeholder featuring expandable requirement prompt, File Explorer, tabbed Code Editor viewer, and Agent Activity crew status.
-- [x] **Unit Testing**: Automated backend pytest test suite verifying API health and CRUD lifecycles.
+**Shrutee Subhash Patange**
+
+B.Tech — Computer Science and Engineering
+
 
 ---
 
-## 8. Future Phases Roadmap
-
-- **Phase 2 — Multi-Agent Crew & Workflows**: Implement Architect, Developer, Tester, Debugger, and Security agents using LangGraph.
-- **Phase 3 — Code Indexing & RAG**: Implement vector storage and codebase context retrieval.
-- **Phase 4 — Execution & Security Sandbox**: Automated container execution, test runner, and security vulnerability scanning.
+*CodeCrew AI — Building software development workflows with collaborative AI agents.*
