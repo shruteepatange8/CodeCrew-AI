@@ -1,5 +1,5 @@
 from typing import List
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class DevelopmentTask(BaseModel):
@@ -11,7 +11,14 @@ class DevelopmentTask(BaseModel):
 
 
 class ProjectPlan(BaseModel):
-    project_summary: str = Field(..., description="High-level overview and objective of the project")
-    functional_modules: List[str] = Field(..., description="List of major functional software modules")
-    development_tasks: List[DevelopmentTask] = Field(..., description="Structured, ordered list of implementation tasks")
-    technical_requirements: List[str] = Field(..., description="Key technical requirements and constraints")
+    project_summary: str = Field(..., min_length=1, description="High-level overview and objective of the project")
+    functional_modules: List[str] = Field(..., min_length=1, description="List of major functional software modules")
+    development_tasks: List[DevelopmentTask] = Field(..., min_length=1, description="Structured, ordered list of implementation tasks")
+    technical_requirements: List[str] = Field(..., min_length=1, description="Key technical requirements and constraints")
+
+    @field_validator("project_summary")
+    @classmethod
+    def project_summary_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("project_summary must not be blank.")
+        return value

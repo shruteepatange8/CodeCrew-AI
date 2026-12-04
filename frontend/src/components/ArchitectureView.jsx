@@ -9,7 +9,7 @@ export const ArchitectureView = ({ architecture }) => {
           <Network className="w-10 h-10 text-slate-400 mx-auto mb-3" />
           <p className="text-sm font-semibold text-slate-300">No Architecture Design Generated Yet</p>
           <p className="text-xs text-slate-400 mt-1 max-w-sm">
-            Run AI Analysis to allow the Architect Agent to design components, database schemas, and REST endpoints.
+            Architecture will appear after the Architect Agent completes the project workflow.
           </p>
         </div>
       </div>

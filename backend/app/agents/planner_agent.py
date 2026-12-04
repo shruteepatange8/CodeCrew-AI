@@ -20,6 +20,14 @@ def planner_node(state: AgentState, llm_service: LLMService = None) -> Dict[str,
     project_name = state.get("project_name", "Software Project")
     requirement = state.get("requirement", "")
     technology_stack = state.get("technology_stack", "React, FastAPI, PostgreSQL")
+    rag_context = state.get("rag_context", "")
+
+    if not project_name.strip() or project_name.strip().lower() == "software project":
+        return _failure(state, "Planner Agent Error: A valid project name is required.")
+    if not requirement.strip():
+        return _failure(state, "Planner Agent Error: A non-empty requirement is required.")
+    if not technology_stack.strip():
+        return _failure(state, "Planner Agent Error: A technology stack is required.")
 
     logger.info(f"Planner Agent starting analysis for project '{project_name}'")
 
@@ -35,6 +43,7 @@ def planner_node(state: AgentState, llm_service: LLMService = None) -> Dict[str,
         f"Project Name: {project_name}\n"
         f"Selected Tech Stack: {technology_stack}\n"
         f"Software Requirement Specification:\n{requirement}\n\n"
+        f"Retrieved project knowledge (use only when relevant):\n{rag_context[:24000]}\n\n"
         f"Analyze this requirement thoroughly and generate a comprehensive, structured project plan."
     )
 
@@ -57,7 +66,7 @@ def planner_node(state: AgentState, llm_service: LLMService = None) -> Dict[str,
             "agent_messages": messages,
         }
 
-    except (LLMConfigurationError, LLMExecutionError) as e:
+    except (LLMConfigurationError, LLMExecutionError, ValueError) as e:
         logger.error(f"Planner Agent failed: {str(e)}")
         errors = list(state.get("errors", []))
         errors.append(f"Planner Agent Error: {str(e)}")
@@ -70,3 +79,16 @@ def planner_node(state: AgentState, llm_service: LLMService = None) -> Dict[str,
             "agent_messages": messages,
             "errors": errors
         }
+
+
+def _failure(state: AgentState, message: str) -> Dict[str, Any]:
+    errors = list(state.get("errors", []))
+    errors.append(message)
+    messages = list(state.get("agent_messages", []))
+    messages.append(f"[Planner Agent]: {message}")
+    return {
+        "current_agent": "planner",
+        "agent_status": "failed",
+        "agent_messages": messages,
+        "errors": errors,
+    }

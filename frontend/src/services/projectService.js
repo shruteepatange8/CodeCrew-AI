@@ -20,8 +20,10 @@ export const projectService = {
   },
 
   // POST /api/projects
-  async createProject(projectData) {
-    const response = await api.post('/projects', projectData);
+  async createProject(projectData, idempotencyKey) {
+    const response = await api.post('/projects', projectData, {
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+    });
     return response.data;
   },
 

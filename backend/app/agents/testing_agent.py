@@ -1,9 +1,10 @@
-import ast
+﻿import ast
 import json
 import logging
 import re
 from pathlib import PurePosixPath
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from urllib.parse import urlsplit
 
 from app.agents.state import AgentState
 from app.schemas.agent_testing import TestingOutput, GeneratedTestFile
@@ -195,7 +196,6 @@ def _source_routes(generated_files: List[Dict[str, Any]]) -> List[Dict[str, Any]
 
     method_names = {"get", "post", "put", "patch", "delete", "options", "head"}
     parsed_files: Dict[str, Tuple[Dict[str, Any], ast.Module]] = {}
-    modules_by_stem: Dict[str, str] = {}
     string_constants: Dict[str, str] = {}
 
     def module_name(path: str) -> str:
@@ -216,7 +216,6 @@ def _source_routes(generated_files: List[Dict[str, Any]]) -> List[Dict[str, Any]
             continue
         current_module = module_name(path)
         parsed_files[current_module] = (file_entry, tree)
-        modules_by_stem.setdefault(current_module.rsplit(".", 1)[-1], current_module)
         for node in ast.walk(tree):
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                 for target in node.targets:
@@ -251,97 +250,236 @@ def _source_routes(generated_files: List[Dict[str, Any]]) -> List[Dict[str, Any]
 
     router_prefixes: Dict[Tuple[str, str], str] = {}
     imports: Dict[str, Dict[str, str]] = {}
+    symbol_aliases: Dict[str, Dict[str, str]] = {}
     routes: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
-    mounts: List[Tuple[str, str, str, bool]] = []
+    nested_mounts: List[Tuple[Tuple[str, str], Tuple[str, str], str]] = []
+    app_mounts: List[Tuple[Tuple[str, str], str]] = []
+    app_roots: Set[Tuple[str, str]] = set()
 
-    for current_module, (_, tree) in parsed_files.items():
-        imports[current_module] = {}
-        for node in tree.body:
-            if isinstance(node, ast.ImportFrom) and node.module:
-                for alias in node.names:
-                    imports[current_module][alias.asname or alias.name] = f"{node.module}.{alias.name}"
-            elif isinstance(node, ast.Import):
-                for alias in node.names:
-                    imports[current_module][alias.asname or alias.name.split(".")[-1]] = alias.name
+    def imported_module(current_module: str, node: ast.ImportFrom) -> str:
+        if node.level == 0:
+            return node.module or ""
+        module_parts = current_module.split(".")
+        package_parts = (
+            module_parts
+            if current_module in package_modules
+            else module_parts[:-1]
+        )
+        if node.level > 1:
+            package_parts = package_parts[:-(node.level - 1)]
+        if node.module:
+            package_parts.extend(node.module.split("."))
+        return ".".join(package_parts)
 
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
-                call = node.value
-                if isinstance(call.func, ast.Name) and call.func.id == "APIRouter":
-                    prefix = next((resolve_string(keyword.value) for keyword in call.keywords if keyword.arg == "prefix"), "") or ""
-                    for target in node.targets:
-                        if isinstance(target, ast.Name):
-                            router_prefixes[(current_module, target.id)] = normalise(prefix) if prefix else ""
+    package_modules = {
+        module for module, (file_entry, _) in parsed_files.items()
+        if str(file_entry.get("path", "")).replace("\\", "/").endswith("/__init__.py")
+        or str(file_entry.get("path", "")).replace("\\", "/") == "__init__.py"
+    }
 
-        for node in ast.walk(tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            for decorator in node.decorator_list:
-                if not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute):
-                    continue
-                if decorator.func.attr.lower() not in method_names or not decorator.args:
-                    continue
-                route_path = resolve_string(decorator.args[0])
-                if route_path is None:
-                    continue
-                owner = decorator.func.value.id if isinstance(decorator.func.value, ast.Name) else None
-                if owner:
-                    routes.setdefault((current_module, owner), []).append((decorator.func.attr.upper(), route_path))
-
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute) or node.func.attr != "include_router":
-                continue
-            if not node.args:
-                continue
-            target_expression = node.args[0]
-            if isinstance(target_expression, ast.Attribute) and isinstance(target_expression.value, ast.Name):
-                target_name = target_expression.value.id
-                target_module = imports[current_module].get(target_name, "")
-                target_module = target_module.rsplit(".", 1)[0] if target_module.endswith(".router") else target_module
-                target_module = target_module or modules_by_stem.get(target_name, "")
-            elif isinstance(target_expression, ast.Name):
-                target_name = target_expression.id
-                target_module = imports[current_module].get(target_name, "")
-                target_module = target_module.rsplit(".", 1)[0] if target_module.endswith(".router") else target_module
-            else:
-                continue
-            prefix_node = next((keyword.value for keyword in node.keywords if keyword.arg == "prefix"), None)
-            prefix = resolve_string(prefix_node) or ""
-            mounts.append((
-                current_module,
-                target_module,
-                normalise(prefix) if prefix else "",
-                isinstance(node.func.value, ast.Name) and node.func.value.id == "app",
-            ))
-
-    routes_by_module: Dict[str, List[Tuple[str, str, str]]] = {}
-    for (current_module, owner), declarations in routes.items():
-        local_prefix = router_prefixes.get((current_module, owner), "")
-        for method, path in declarations:
-            routes_by_module.setdefault(current_module, []).append((local_prefix, method, path))
-
-    mounted_prefixes: Dict[str, Set[str]] = {}
-    for _, target, prefix, is_app_mount in mounts:
-        if is_app_mount:
-            mounted_prefixes.setdefault(target, set()).add(prefix)
-    changed = True
-    while changed:
-        changed = False
-        for parent, target, prefix, is_app_mount in mounts:
-            if is_app_mount:
-                continue
-            for parent_prefix in mounted_prefixes.get(parent, set()):
-                full_prefix = normalise(f"{parent_prefix}/{prefix}")
-                if full_prefix not in mounted_prefixes.setdefault(target, set()):
-                    mounted_prefixes[target].add(full_prefix)
-                    changed = True
+    def expression_name(node: ast.AST) -> Optional[str]:
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Attribute):
+            parent = expression_name(node.value)
+            return f"{parent}.{node.attr}" if parent else None
+        return None
 
     routes_result: Dict[str, Set[str]] = {}
-    for current_module, declarations in routes_by_module.items():
-        mount_prefixes = sorted(mounted_prefixes.get(current_module, {""}))
-        for router_prefix, method, route_path in declarations:
-            for mount_prefix in mount_prefixes:
-                full_path = normalise(f"{mount_prefix}/{router_prefix}/{route_path}")
+    for current_module, (_, tree) in parsed_files.items():
+        imports[current_module] = {}
+        symbol_aliases[current_module] = {}
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom):
+                source_module = imported_module(current_module, node)
+                for alias in node.names:
+                    imports[current_module][alias.asname or alias.name] = (
+                        f"{source_module}.{alias.name}" if source_module else alias.name
+                    )
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    local_name = alias.asname or alias.name.split(".")[0]
+                    imports[current_module][local_name] = alias.name
+
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+                call_name = expression_name(node.value.func)
+                if call_name and call_name.rsplit(".", 1)[-1] == "FastAPI":
+                    for target in node.targets:
+                        if isinstance(target, ast.Name):
+                            app_roots.add((current_module, target.id))
+                if call_name and call_name.rsplit(".", 1)[-1] == "APIRouter":
+                    prefix = next(
+                        (
+                            resolve_string(keyword.value)
+                            for keyword in node.value.keywords
+                            if keyword.arg == "prefix"
+                        ),
+                        "",
+                    ) or ""
+                    for target in node.targets:
+                        if isinstance(target, ast.Name):
+                            router_prefixes[(current_module, target.id)] = (
+                                normalise(prefix) if prefix else ""
+                            )
+
+    for current_module, (_, tree) in parsed_files.items():
+        for node in tree.body:
+            if not isinstance(node, ast.Assign):
+                continue
+            value_name = expression_name(node.value)
+            if not value_name:
+                continue
+            first, separator, remainder = value_name.partition(".")
+            qualified = imports[current_module].get(first)
+            if qualified:
+                value_name = f"{qualified}.{remainder}" if separator else qualified
+            else:
+                value_name = f"{current_module}.{value_name}"
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    symbol_aliases[current_module][target.id] = value_name
+
+    def resolve_router(current_module: str, expression: ast.AST) -> Optional[Tuple[str, str]]:
+        name = expression_name(expression)
+        if not name:
+            return None
+        local_imports = imports.get(current_module, {})
+        first, separator, remainder = name.partition(".")
+        qualified = local_imports.get(first) or symbol_aliases.get(current_module, {}).get(first)
+        if qualified:
+            qualified = f"{qualified}.{remainder}" if separator else qualified
+        elif separator:
+            qualified = f"{current_module}.{name}"
+        else:
+            qualified = f"{current_module}.{name}"
+
+        seen: Set[str] = set()
+        while qualified and qualified not in seen:
+            seen.add(qualified)
+            for router_ref in router_prefixes:
+                if qualified == f"{router_ref[0]}.{router_ref[1]}":
+                    return router_ref
+
+            matching_module = next(
+                (
+                    module
+                    for module in sorted(parsed_files, key=len, reverse=True)
+                    if qualified.startswith(f"{module}.")
+                ),
+                None,
+            )
+            if matching_module is None:
+                return None
+            remaining = qualified[len(matching_module) + 1:]
+            symbol, separator, suffix = remaining.partition(".")
+            reexport = (
+                imports.get(matching_module, {}).get(symbol)
+                or symbol_aliases.get(matching_module, {}).get(symbol)
+            )
+            if reexport:
+                qualified = f"{reexport}.{suffix}" if separator else reexport
+                continue
+            child_module = f"{matching_module}.{symbol}"
+            if child_module in parsed_files:
+                qualified = f"{child_module}.{suffix}" if separator else child_module
+                continue
+            return None
+        return None
+
+    for current_module, (_, tree) in parsed_files.items():
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for decorator in node.decorator_list:
+                    if (
+                        not isinstance(decorator, ast.Call)
+                        or not isinstance(decorator.func, ast.Attribute)
+                        or decorator.func.attr.lower() not in method_names
+                        or not decorator.args
+                    ):
+                        continue
+                    route_path = resolve_string(decorator.args[0])
+                    if route_path is None:
+                        continue
+                    owner = decorator.func.value
+                    owner_name = expression_name(owner)
+                    if owner_name and "." not in owner_name:
+                        if (current_module, owner_name) in app_roots:
+                            routes.setdefault((current_module, owner_name), []).append(
+                                (decorator.func.attr.upper(), route_path)
+                            )
+                            continue
+                    router_ref = resolve_router(current_module, owner)
+                    if router_ref:
+                        routes.setdefault(router_ref, []).append(
+                            (decorator.func.attr.upper(), route_path)
+                        )
+                    elif owner_name:
+                        local_prefix = router_prefixes.get(
+                            (current_module, owner_name), ""
+                        )
+                        full_path = normalise(f"{local_prefix}/{route_path}")
+                        routes_result.setdefault(full_path, set()).add(
+                            decorator.func.attr.upper()
+                        )
+                continue
+
+            if (
+                not isinstance(node, ast.Call)
+                or not isinstance(node.func, ast.Attribute)
+                or node.func.attr != "include_router"
+                or not node.args
+            ):
+                continue
+            target_ref = resolve_router(current_module, node.args[0])
+            if not target_ref:
+                continue
+            prefix_node = next(
+                (keyword.value for keyword in node.keywords if keyword.arg == "prefix"),
+                None,
+            )
+            prefix = resolve_string(prefix_node) or ""
+            prefix = normalise(prefix) if prefix else ""
+            parent_name = expression_name(node.func.value)
+            parent_ref = (
+                (current_module, parent_name)
+                if parent_name and "." not in parent_name
+                else None
+            )
+            if parent_ref in app_roots:
+                app_mounts.append((target_ref, prefix))
+            else:
+                parent_router = resolve_router(current_module, node.func.value)
+                if parent_router:
+                    nested_mounts.append((parent_router, target_ref, prefix))
+
+    def collect_router_routes(
+        router_ref: Tuple[str, str],
+        outer_prefix: str,
+        ancestors: Set[Tuple[str, str]],
+    ) -> None:
+        if router_ref in ancestors:
+            return
+        router_prefix = router_prefixes.get(router_ref, "")
+        full_prefix = normalise(f"{outer_prefix}/{router_prefix}")
+        for method, route_path in routes.get(router_ref, []):
+            full_path = normalise(f"{full_prefix}/{route_path}")
+            routes_result.setdefault(full_path, set()).add(method)
+        next_ancestors = ancestors | {router_ref}
+        for parent, child, mount_prefix in nested_mounts:
+            if parent == router_ref:
+                collect_router_routes(
+                    child,
+                    normalise(f"{full_prefix}/{mount_prefix}"),
+                    next_ancestors,
+                )
+
+    for (module, app_name), declarations in routes.items():
+        if (module, app_name) in app_roots:
+            for method, route_path in declarations:
+                full_path = normalise(route_path)
                 routes_result.setdefault(full_path, set()).add(method)
+    for router_ref, prefix in app_mounts:
+        collect_router_routes(router_ref, prefix, set())
 
     return [{"path": path, "methods": sorted(methods)} for path, methods in sorted(routes_result.items())]
 
@@ -351,12 +489,86 @@ def _source_route_paths(generated_files: List[Dict[str, Any]]) -> Set[str]:
     return {route["path"] for route in _source_routes(generated_files)}
 
 
+def _responsible_source_modules(
+    generated_files: List[Dict[str, Any]],
+    url: str,
+) -> List[str]:
+    """Return likely generated modules that declare or mount the requested route."""
+    normalized = normalize_endpoint_path(url)
+    leaf = normalized.rstrip("/").rsplit("/", 1)[-1] if normalized != "/" else ""
+    candidates: List[str] = []
+    for file_entry in generated_files:
+        path = str(file_entry.get("path", "")).replace("\\", "/")
+        content = str(file_entry.get("content", ""))
+        if not path.endswith(".py") and not path.endswith((".js", ".cjs", ".mjs")):
+            continue
+        if leaf and (f"/{leaf}" in content or leaf in normalized):
+            candidates.append(path)
+        elif leaf == "" and (".get(\"/\")" in content or ".get('/')" in content):
+            candidates.append(path)
+    return candidates[:10]
+
+
 _ROUTE_PARAMETER_PATTERN = ROUTE_PARAMETER_PATTERN
 
 
 def _concrete_route_example(route_path: str) -> Tuple[str, Dict[str, Any]]:
     """Expand every route parameter without removing any path segment."""
     return materialize_route_example(route_path)
+
+
+def normalize_endpoint_path(url: str) -> str:
+    """Normalize an HTTP URL or route template to a comparison-only path."""
+    if not isinstance(url, str):
+        return "/"
+    value = url.strip()
+    if not value:
+        return "/"
+
+    if "://" in value:
+        path = urlsplit(value).path
+    else:
+        path = value.split("?", 1)[0].split("#", 1)[0]
+    if not path.startswith("/"):
+        path = f"/{path}"
+
+    path_parts = [part for part in path.split("/") if part]
+    normalized = "/" + "/".join(path_parts)
+    if normalized == "/":
+        return "/"
+    return normalized
+
+
+def endpoint_paths_match(url: str, route_template: str) -> bool:
+    """Match concrete/query-bearing URLs against source route templates."""
+    url_path = normalize_endpoint_path(url)
+    route_path = normalize_endpoint_path(route_template)
+    url_parts = [part for part in url_path.split("/") if part]
+    route_parts = [part for part in route_path.split("/") if part]
+    if len(url_parts) != len(route_parts):
+        return False
+    return all(
+        (route_part.startswith("{") and route_part.endswith("}"))
+        or route_part == url_part
+        for route_part, url_part in zip(route_parts, url_parts)
+    )
+
+
+def normalize_endpoint_target(target: str) -> str:
+    """Normalize the path portion while preserving query text in test targets."""
+    if not isinstance(target, str):
+        return target
+    value = target.strip()
+    match = re.match(r"^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s+(\S+)$", value, re.I)
+    if not match:
+        return value
+    method, url = match.groups()
+    without_fragment = url.split("#", 1)[0]
+    path, separator, query = without_fragment.partition("?")
+    normalized = normalize_endpoint_path(path)
+    if separator:
+        normalized = f"{normalized}?{query}"
+    return f"{method.upper()} {normalized}"
 
 
 def _authoritative_routes_for_prompt(generated_files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -419,22 +631,24 @@ def _validate_endpoint_targets(
     if not source_routes:
         return
 
-    def matches_route(url: str, route: str) -> bool:
-        url_parts = [part for part in url.split("/") if part]
-        route_parts = [part for part in route.split("/") if part]
-        if len(url_parts) != len(route_parts):
-            return False
-        return all(
-            route_part.startswith("{") and route_part.endswith("}")
-            or route_part == url_part
-            for url_part, route_part in zip(url_parts, route_parts)
+    def find_route(url: str) -> Optional[Dict[str, Any]]:
+        normalized_url = normalize_endpoint_path(url)
+        return next(
+            (route for route in source_routes if endpoint_paths_match(normalized_url, route["path"])),
+            None,
         )
 
-    def find_route(url: str) -> Optional[Dict[str, Any]]:
-        normalized_url = url.rstrip("/")
-        return next(
-            (route for route in source_routes if matches_route(normalized_url, route["path"])),
-            None,
+    def missing_endpoint_error(url: str, method: Optional[str] = None) -> ValueError:
+        normalized = normalize_endpoint_path(url)
+        method_detail = f" (HTTP {method.upper()})" if method else ""
+        modules = _responsible_source_modules(generated_files, normalized)
+        module_detail = (
+            f" Responsible generated module(s): {', '.join(modules)}."
+            if modules
+            else ""
+        )
+        return ValueError(
+            f"Generated test target endpoint not found in source: {normalized}{method_detail}.{module_detail}"
         )
 
     if _project_language(generated_files) == "node":
@@ -448,7 +662,7 @@ def _validate_endpoint_targets(
                 ):
                     route = find_route(url)
                     if not route:
-                        raise ValueError(f"Generated test target endpoint not found in source: {url}")
+                        raise missing_endpoint_error(url, method)
                     if method.upper() not in route["methods"]:
                         raise ValueError(
                             f"Generated test target method {method.upper()} not found for endpoint {url}; "
@@ -463,9 +677,7 @@ def _validate_endpoint_targets(
                         continue
                     route = find_route(match.group(2))
                     if not route:
-                        raise ValueError(
-                            f"Generated test target endpoint not found in source: {match.group(2)}"
-                        )
+                        raise missing_endpoint_error(match.group(2), match.group(1))
                     if match.group(1).upper() not in route["methods"]:
                         raise ValueError(
                             f"Generated test target method {match.group(1).upper()} not found for endpoint "
@@ -476,7 +688,7 @@ def _validate_endpoint_targets(
     if validate_executable_urls:
         for url in _test_url_literals(parsed):
             if not find_route(url):
-                raise ValueError(f"Generated test targets endpoint not found in source: {url}")
+                raise missing_endpoint_error(url)
 
         for method, url in _test_endpoint_calls(parsed):
             route = find_route(url)
@@ -494,10 +706,10 @@ def _validate_endpoint_targets(
                 if not match:
                     continue
                 url = match.group(2)
+                method = match.group(1).upper()
                 route = find_route(url)
                 if not route:
-                    raise ValueError(f"Generated test target endpoint not found in source: {url}")
-                method = match.group(1).upper()
+                    raise missing_endpoint_error(url, method)
                 if method not in route["methods"]:
                     raise ValueError(
                         f"Generated test target method {method} not found for endpoint {url}; "
@@ -813,7 +1025,9 @@ class _ConftestDatabaseFixer(ast.NodeTransformer):
 
     def visit_Assign(self, node: ast.Assign) -> ast.AST:
         self.generic_visit(node)
-        if isinstance(node.value, ast.Constant) and node.value.value == "sqlite:///:memory:":
+        if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            if node.value.value.startswith("sqlite://"):
+                node.value = ast.Constant(value="sqlite://")
             for target in node.targets:
                 if isinstance(target, ast.Name):
                     self.sqlite_memory_names.add(target.id)
@@ -826,7 +1040,11 @@ class _ConftestDatabaseFixer(ast.NodeTransformer):
             and node.func.id == "create_engine"
             and node.args
             and (
-                (isinstance(node.args[0], ast.Constant) and node.args[0].value == "sqlite:///:memory:")
+                (
+                    isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str)
+                    and node.args[0].value.startswith("sqlite://")
+                )
                 or (isinstance(node.args[0], ast.Name) and node.args[0].id in self.sqlite_memory_names)
             )
             and not any(keyword.arg == "poolclass" for keyword in node.keywords)
@@ -856,6 +1074,14 @@ def _normalise_generated_tests(
     if project_language == "node":
         if not output.test_suites or not any(suite.test_cases for suite in output.test_suites):
             raise ValueError("Testing Agent generated zero executable test cases.")
+        normalized_suites = []
+        for suite in output.test_suites:
+            normalized_cases = [
+                test_case.model_copy(update={"target": normalize_endpoint_target(test_case.target)})
+                for test_case in suite.test_cases
+            ]
+            normalized_suites.append(suite.model_copy(update={"test_cases": normalized_cases}))
+        output = output.model_copy(update={"test_suites": normalized_suites})
     _validate_test_paths(output.test_files, project_language)
     if project_language == "node":
         test_files = [
@@ -869,6 +1095,14 @@ def _normalise_generated_tests(
         return output
 
     output = _replace_hallucinated_root_route(output, generated_files)
+    normalized_suites = []
+    for suite in output.test_suites:
+        normalized_cases = [
+            test_case.model_copy(update={"target": normalize_endpoint_target(test_case.target)})
+            for test_case in suite.test_cases
+        ]
+        normalized_suites.append(suite.model_copy(update={"test_cases": normalized_cases}))
+    output = output.model_copy(update={"test_suites": normalized_suites})
     parsed_before_materialization = _parse_python_files(output.test_files)
     _validate_endpoint_targets(
         parsed_before_materialization,
@@ -985,6 +1219,7 @@ def testing_node(state: AgentState, llm_service: Optional[LLMService] = None) ->
     planning_result = state.get("planning_result") or {}
     architecture_result = state.get("architecture_result") or {}
     generated_files = state.get("generated_files") or []
+    rag_context = state.get("rag_context", "")
 
     if not planning_result or not architecture_result:
         logger.warning("Testing Agent skipped: missing Planner or Architect output.")
@@ -1033,7 +1268,7 @@ def testing_node(state: AgentState, llm_service: Optional[LLMService] = None) ->
         "Return raw JSON only. Do not output Markdown fences, including ```python or ``` around file contents. "
         "Each test_files item must contain a relative path and its complete raw content.\n"
         "IMPORTANT RULES:\n"
-        "1. For Python/FastAPI backends, provide tests/conftest.py with an in-memory SQLite database setup, dependency overrides for get_db, and FastAPI TestClient fixture.\n"
+        "1. For Python/FastAPI backends, provide tests/conftest.py with an in-memory SQLite database setup using sqlite:// and StaticPool, not a file-backed test.db; create and drop current Base.metadata without deleting application databases, dependency overrides for get_db, and FastAPI TestClient fixture.\n"
         "2. Generate conftest.py and every test module as one internally consistent package. Before returning JSON, collect every fixture argument used by test functions and define each one in conftest.py. If a test has `def test_xxx(client):`, conftest.py MUST define `client` with `@pytest.fixture`, import the actual FastAPI app from its generated module, and use TestClient for synchronous tests or a compatible AsyncClient fixture for async tests. Do not rely on later code to add or repair fixtures.\n"
         "3. Do NOT use fake mocks that circumvent real logic unless mocking external network services.\n"
         "4. Ensure test files import correctly from 'app...' (e.g. `from app.main import app`, `from app.models.user import User`, `from app.core.database import get_db`).\n"
@@ -1060,6 +1295,7 @@ def testing_node(state: AgentState, llm_service: Optional[LLMService] = None) ->
         f"Technology Stack: {technology_stack}\n\n"
         f"Context from Planner Agent:\n{planner_context}\n\n"
         f"Context from Architect Agent:\n{architect_context}\n\n"
+        f"Retrieved requirements and existing test knowledge (use only when relevant):\n{rag_context[:24000]}\n\n"
         f"Generated Project Source Files:\n{files_context}\n\n"
         "SOURCE OF TRUTH - AUTHORITATIVE DISCOVERED ROUTES:\n"
         f"{discovered_routes}\n"
@@ -1118,6 +1354,8 @@ def testing_node(state: AgentState, llm_service: Optional[LLMService] = None) ->
                 system_instruction=system_instruction,
             )
             try:
+                if not candidate.test_summary.strip():
+                    raise ValueError("Testing Agent returned an empty test summary.")
                 output = _normalise_generated_tests(candidate, generated_files)
                 break
             except ValueError as validation_error:
@@ -1136,7 +1374,6 @@ def testing_node(state: AgentState, llm_service: Optional[LLMService] = None) ->
                     "route pattern. Do not invent, shorten, or infer routes from entity names.\n"
                     "Return the complete corrected TestingOutput, including conftest.py.\n\n"
                 )
-                prompt = validation_feedback + prompt
                 logger.warning(
                     "[Phase4] Generated tests failed validation on attempt %s: %s",
                     attempt,

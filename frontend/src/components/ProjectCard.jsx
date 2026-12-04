@@ -6,42 +6,38 @@ import { formatDate } from '../utils/formatters';
 
 export const ProjectCard = ({ project, onDelete }) => {
   return (
-    <div className="group relative bg-slate-900/60 hover:bg-slate-900 border border-slate-800 hover:border-brand-500/50 rounded-xl p-5 transition-all duration-200 flex flex-col justify-between hover:shadow-lg hover:shadow-brand-500/5">
+    <article className="group relative flex min-h-64 flex-col justify-between rounded-xl border border-slate-800 bg-slate-900/80 p-5 transition-all duration-200 hover:border-brand-500/50 hover:bg-slate-900 hover:shadow-lg hover:shadow-brand-500/5">
       <div>
-        {/* Top Header */}
-        <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="mb-4 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-slate-800 border border-slate-700/80 flex items-center justify-center text-brand-400 group-hover:text-brand-300 group-hover:border-brand-500/40 transition-colors">
-              <FolderGit2 className="w-5 h-5" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-brand-300 transition-colors group-hover:border-brand-500/40">
+              <FolderGit2 className="h-5 w-5" />
             </div>
-            <div>
-              <h3 className="font-semibold text-white text-base group-hover:text-brand-300 transition-colors line-clamp-1">
+            <div className="min-w-0">
+              <h3 className="line-clamp-1 text-base font-semibold text-white transition-colors group-hover:text-brand-200">
                 {project.name}
               </h3>
-              <p className="text-xs text-slate-400 font-mono">ID: {project.id.slice(0, 8)}...</p>
+              <p className="mt-1 truncate font-mono text-[11px] text-slate-500">ID {project.id.slice(0, 8)}</p>
             </div>
           </div>
           <StatusBadge status={project.status} />
         </div>
 
-        {/* Description */}
-        <p className="text-xs text-slate-300 mb-4 line-clamp-2 leading-relaxed">
+        <p className="mb-5 line-clamp-2 text-sm leading-relaxed text-slate-300">
           {project.description || project.requirement}
         </p>
 
-        {/* Tech Stack */}
-        <div className="flex items-center gap-1.5 mb-4 text-xs text-slate-400">
-          <Layers className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span className="font-mono text-[11px] truncate bg-slate-950 px-2 py-1 rounded border border-slate-800/80 text-slate-300">
+        <div className="mb-4 flex items-center gap-2 text-xs text-slate-400">
+          <Layers className="h-3.5 w-3.5 shrink-0 text-brand-300" />
+          <span className="truncate rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-300">
             {project.technology_stack || 'React, FastAPI, PostgreSQL'}
           </span>
         </div>
       </div>
 
-      {/* Footer / Actions */}
-      <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
-        <div className="flex items-center gap-1.5 text-slate-400 font-mono text-[11px]">
-          <Clock className="w-3 h-3 text-slate-400" />
+      <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-3 text-xs">
+        <div className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-slate-400">
+          <Clock className="h-3 w-3 shrink-0 text-slate-500" />
           <span>{formatDate(project.created_at)}</span>
         </div>
 
@@ -55,22 +51,23 @@ export const ProjectCard = ({ project, onDelete }) => {
                   onDelete(project.id);
                 }
               }}
-              className="p-1.5 rounded text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+              className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-rose-500/10 hover:text-rose-300"
               title="Delete Project"
+              aria-label={`Delete ${project.name}`}
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="h-4 w-4" />
             </button>
           )}
 
           <Link
             to={`/workspace/${project.id}`}
-            className="flex items-center gap-1 font-medium text-brand-400 hover:text-brand-300 transition-colors text-xs"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-500/30 bg-brand-500/10 px-3 py-2 text-xs font-medium text-brand-200 transition-colors hover:bg-brand-500/20"
           >
-            <span>Open Workspace</span>
-            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+            <span>Open workspace</span>
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
           </Link>
         </div>
       </div>
-    </div>
+    </article>
   );
 };

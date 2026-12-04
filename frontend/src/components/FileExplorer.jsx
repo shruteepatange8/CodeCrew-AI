@@ -89,7 +89,13 @@ const TreeItem = ({ item, activeFile, onSelectFile, depth = 0 }) => {
   );
 };
 
-export const FileExplorer = ({ files = [], activeFile, onSelectFile }) => {
+export const FileExplorer = ({
+  files = [],
+  activeFile,
+  onSelectFile,
+  loading = false,
+  error = null
+}) => {
   const fileTree = useMemo(() => toTree(files), [files]);
 
   return (
@@ -103,9 +109,21 @@ export const FileExplorer = ({ files = [], activeFile, onSelectFile }) => {
         </span>
       </div>
       <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
-        {fileTree.length === 0 ? (
-          <div className="text-[11px] text-slate-500 pt-4 px-2 font-mono">No generated files yet.</div>
-        ) : (
+        {loading && (
+          <div role="status" className="text-[11px] text-slate-400 px-2 py-2 font-mono">
+            Refreshing project files...
+          </div>
+        )}
+        {error && (
+          <div role="alert" className="text-[11px] text-rose-300 px-2 py-2 font-mono">
+            {error}
+          </div>
+        )}
+        {!loading && fileTree.length === 0 ? (
+          <div className="text-[11px] text-slate-500 pt-4 px-2 font-mono">
+            {error ? 'Project files could not be loaded.' : 'No generated files yet.'}
+          </div>
+        ) : fileTree.length > 0 ? (
           fileTree.map((item, idx) => (
             <TreeItem
               key={`${item.name}-${idx}`}
@@ -114,7 +132,7 @@ export const FileExplorer = ({ files = [], activeFile, onSelectFile }) => {
               onSelectFile={onSelectFile}
             />
           ))
-        )}
+        ) : null}
       </div>
     </div>
   );

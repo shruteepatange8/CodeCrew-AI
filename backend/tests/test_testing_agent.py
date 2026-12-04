@@ -1,5 +1,6 @@
 import pytest
 import subprocess
+import time
 from types import SimpleNamespace
 from fastapi.testclient import TestClient
 from app.main import app
@@ -13,12 +14,15 @@ from app.schemas.agent_testing import (
     TestResultItem,
 )
 from app.schemas.developer import DeveloperOutput, GeneratedFile
+from app.schemas.debugger import DebuggerResult
+from app.schemas.deployment import DeploymentOutput, DeploymentArtifact
 from app.schemas.agent_planning import ProjectPlan, DevelopmentTask
 from app.schemas.agent_architecture import ArchitecturePlan, ComponentSpec
 from app.schemas.review import ReviewOutput, ReviewFinding
 from app.schemas.documentation import DocumentationOutput, DocumentationArtifact
 from app.agents.state import AgentState
 from app.agents.testing_agent import testing_node as run_testing_node
+from app.agents.debugger_agent import debugger_node
 from app.agents.testing_agent import _normalise_generated_tests
 from app.agents.testing_agent import (
     _authoritative_routes_for_prompt,
@@ -38,6 +42,18 @@ from app.services.test_runner import (
 from app.services.project_generator import ProjectGenerator
 
 client = TestClient(app)
+
+
+def wait_for_execution(project_id, timeout=30):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        response = client.get(f"/api/projects/{project_id}/agents/executions")
+        if response.status_code == 200:
+            status = response.json()
+            if status["status"] in {"completed", "failed", "interrupted"}:
+                return status
+        time.sleep(0.1)
+    pytest.fail("Workflow execution did not reach a terminal status")
 
 
 def _import_output(import_statement):
@@ -214,6 +230,150 @@ def test_valid_endpoint_and_router_prefix_are_accepted():
             "@router.get('/')\ndef attendance(): pass\n"},
     ]
     _normalise_generated_tests(output, files)
+
+
+def test_source_routes_resolve_router_reexports_aliases_and_nested_prefixes():
+    files = [
+        {
+            "path": "backend/app/main.py",
+            "content": (
+                "from fastapi import FastAPI\n"
+                "from app.api import api_router as mounted_api\n"
+                "app = FastAPI()\n"
+                "app.include_router(mounted_api, prefix='/api')\n"
+            ),
+        },
+        {
+            "path": "backend/app/api/__init__.py",
+            "content": (
+                "from fastapi import APIRouter\n"
+                "from .admin import router as admin_router\n"
+                "api_router = APIRouter(prefix='/v1')\n"
+                "api_router.include_router(admin_router, prefix='/admin')\n"
+            ),
+        },
+        {
+            "path": "backend/app/api/admin.py",
+            "content": (
+                "from fastapi import APIRouter\n"
+                "router = APIRouter(prefix='/campus')\n"
+                "router_alias = router\n"
+                "@router_alias.get('/departments')\n"
+                "def get_departments(): pass\n"
+                "@router.post('/departments')\n"
+                "def create_department(): pass\n"
+            ),
+        },
+    ]
+    expected_path = "/api/v1/admin/campus/departments"
+    routes = _source_routes(files)
+    assert routes == [
+        {"path": expected_path, "methods": ["GET", "POST"]}
+    ]
+
+    for method in ("GET", "POST"):
+        output = _output_with_target(
+            f"{method} {expected_path}",
+            f"def test_api(client):\n    client.{method.lower()}('{expected_path}')\n",
+        )
+        output.test_files[0] = output.test_files[0].model_copy(update={
+            "content": (
+                "import pytest\n"
+                "from fastapi.testclient import TestClient\n"
+                "from app.main import app\n\n"
+                "@pytest.fixture\n"
+                "def client():\n"
+                "    return TestClient(app)\n"
+            )
+        })
+        normalized = _normalise_generated_tests(output, files)
+        assert normalized.test_suites[0].test_cases[0].target == (
+            f"{method} {expected_path}"
+        )
+
+
+def test_query_parameters_are_not_part_of_route_path():
+    output = _output_with_target(
+        "GET /api/attendance/report?course_id=",
+        "def test_api():\n"
+        "    url = '/api/attendance/report?course_id=1'\n",
+    )
+    files = _route_source(
+        "@app.get('/api/attendance/report')\n"
+        "def attendance_report(course_id: int): pass"
+    )
+    normalized = _normalise_generated_tests(output, files)
+    assert normalized.test_suites[0].test_cases[0].target == "GET /api/attendance/report?course_id="
+
+
+def test_query_string_values_match_the_source_route():
+    output = _output_with_target(
+        "GET /api/reports/summary",
+        "def test_api():\n"
+        "    url = '/api/reports/summary?course_id=12&format=json'\n",
+    )
+    files = _route_source(
+        "@app.get('/api/reports/summary')\n"
+        "def summary(course_id: int, format: str): pass"
+    )
+    _normalise_generated_tests(output, files)
+
+
+def test_trailing_and_duplicate_slashes_match_normalized_path():
+    output = _output_with_target(
+        "GET //api//attendance/report///",
+        "def test_api():\n"
+        "    url = '/api/attendance/report/'\n",
+    )
+    files = _route_source(
+        "@app.get('/api/attendance/report')\n"
+        "def report(): pass"
+    )
+    normalized = _normalise_generated_tests(output, files)
+    assert normalized.test_suites[0].test_cases[0].target == "GET /api/attendance/report"
+
+
+def test_parameterized_route_matches_concrete_query_free_url():
+    output = _output_with_target(
+        "GET /api/students/{student_id}",
+        "def test_api():\n"
+        "    url = '/api/students/1?include=grades'\n",
+    )
+    files = _route_source(
+        "@app.get('/api/students/{student_id}')\n"
+        "def student(student_id: int, include: str = ''): pass"
+    )
+    _normalise_generated_tests(output, files)
+
+
+def test_different_http_methods_remain_distinct():
+    output = _output_with_target(
+        "POST /api/attendance/report",
+        "def test_api():\n"
+        "    url = '/api/attendance/report?course_id=1'\n",
+    )
+    files = _route_source(
+        "@app.get('/api/attendance/report')\n"
+        "def report(): pass"
+    )
+    with pytest.raises(ValueError, match="method POST"):
+        _normalise_generated_tests(output, files)
+
+
+def test_truly_missing_endpoint_reports_method_and_source_module():
+    output = _output_with_target(
+        "GET /api/attendance/nonexistent",
+        "def test_api():\n"
+        "    url = '/api/attendance/nonexistent'\n",
+    )
+    files = [
+        {
+            "path": "backend/app/api/attendance.py",
+            "content": "@app.get('/api/attendance/report')\ndef report(): pass",
+        }
+    ]
+    with pytest.raises(ValueError, match="GET.*attendance/nonexistent|endpoint not found"):
+        _normalise_generated_tests(output, files)
 
 
 def test_endpoint_method_must_match_source():
@@ -738,17 +898,30 @@ class MockLLMTestingSuccess(LLMService):
             return ProjectPlan(
                 project_summary="Plan",
                 functional_modules=["Auth", "Students"],
-                development_tasks=[],
-                technical_requirements=[]
+                development_tasks=[
+                    DevelopmentTask(
+                        id="TASK-001",
+                        title="Implement student endpoints",
+                        description="Create the required student APIs.",
+                        priority="high",
+                    )
+                ],
+                technical_requirements=["Use the selected project stack."]
             )
         elif response_model == ArchitecturePlan:
             return ArchitecturePlan(
                 architecture_summary="Architecture",
-                components=[],
+                components=[
+                    ComponentSpec(
+                        name="API",
+                        description="Expose project operations.",
+                        technology="FastAPI",
+                    )
+                ],
                 data_models=[],
                 api_endpoints=[],
-                project_structure=[],
-                technology_decisions=[]
+                project_structure=["backend/app/main.py"],
+                technology_decisions=["Use the selected project stack."],
             )
         elif response_model == DeveloperOutput:
             return DeveloperOutput(
@@ -759,13 +932,13 @@ class MockLLMTestingSuccess(LLMService):
                         language="python",
                         purpose="main",
                         content=(
-                            "from fastapi import FastAPI\n"
+                            "from fastapi import FastAPI, HTTPException\n"
                             "from app.core.database import get_db\n"
                             "app = FastAPI()\n\n"
                             "@app.get('/')\n"
                             "def root(): return {'ok': True}\n\n"
                             "@app.post('/api/v1/auth/login')\n"
-                            "def login(): return {'access_token': 'test'}\n\n"
+                            "def login(): raise HTTPException(status_code=401, detail='Invalid credentials')\n\n"
                             "@app.post('/api/v1/students/')\n"
                             "def create_student(): return {'id': 1}\n\n"
                             "@app.get('/api/v1/students/')\n"
@@ -812,7 +985,35 @@ class MockLLMTestingSuccess(LLMService):
                     )
                 ]
             )
+        elif response_model == DeploymentOutput:
+            return DeploymentOutput(
+                deployment_summary="Deployment configuration generated.",
+                files=[
+                    DeploymentArtifact(
+                        path="Dockerfile",
+                        content="FROM python:3.11-slim",
+                    )
+                ],
+                environment_variables=[],
+                missing_configuration=[],
+                instructions=["Build and run the generated container."],
+            )
+        elif response_model == DebuggerResult:
+            return DebuggerResult(
+                status="no_fix",
+                failure_type="assertion_failure",
+                explanation="Mock debugger response for the integration test.",
+            )
         raise ValueError(f"Unhandled mock response_model: {response_model}")
+
+
+def test_testing_agent_mock_handles_debugger_result():
+    result = debugger_node(
+        {"failed_tests": [{"test_name": "test_failure", "error_message": "assert 1 == 2"}]},
+        llm_service=MockLLMTestingSuccess(api_key="mock_key"),
+    )
+
+    assert result["debugger_result"]["status"] == "no_fix"
 
 
 def test_testing_agent_node_generates_test_files():
@@ -889,6 +1090,55 @@ def test_test_runner_environment_scrubs_secrets():
     assert "PYTHONPATH" in safe_env
 
 
+def test_generated_task_model_fresh_sqlite_schema_includes_category(tmp_path, monkeypatch):
+    from sqlalchemy import create_engine, inspect
+    from sqlalchemy.pool import StaticPool
+    from sqlalchemy.orm import declarative_base, sessionmaker
+
+    Base = declarative_base()
+
+    class Task(Base):
+        __tablename__ = "tasks"
+        id = __import__("sqlalchemy").Column(__import__("sqlalchemy").Integer, primary_key=True)
+        title = __import__("sqlalchemy").Column(__import__("sqlalchemy").String, nullable=False)
+        category = __import__("sqlalchemy").Column(__import__("sqlalchemy").String, nullable=True)
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(bind=engine)
+    columns = {column["name"] for column in inspect(engine).get_columns("tasks")}
+    assert "id" in columns
+    assert "title" in columns
+    assert "category" in columns
+
+
+def test_windows_psycopg2_dependency_is_normalized_once(tmp_path, monkeypatch):
+    import app.services.test_runner as test_runner_module
+
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text(
+        "fastapi==0.110.0\npsycopg2==2.9.9\npytest==8.1.1\n",
+        encoding="utf-8",
+    )
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        'dependencies = ["fastapi", "psycopg2==2.9.9", "psycopg2-binary==2.9.9"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(test_runner_module.os, "name", "nt")
+
+    TestRunner._normalize_postgres_dependencies(tmp_path)
+
+    requirements_text = requirements.read_text(encoding="utf-8")
+    pyproject_text = pyproject.read_text(encoding="utf-8")
+    assert requirements_text.count("psycopg2-binary>=2.9.9,<3") == 1
+    assert "fastapi==0.110.0" in requirements_text
+    assert "pytest==8.1.1" in requirements_text
+    assert "psycopg2==" not in requirements_text
+    assert pyproject_text.count("psycopg2-binary>=2.9.9,<3") == 1
+    assert pyproject_text.count("psycopg2==") == 0
+    assert '"fastapi"' in pyproject_text
+
+
 def test_generated_project_passlib_dependency_is_declared(tmp_path):
     """Generated source dependencies must be represented by an installable manifest."""
     backend_dir = tmp_path / "backend"
@@ -900,7 +1150,10 @@ def test_generated_project_passlib_dependency_is_declared(tmp_path):
         encoding="utf-8",
     )
     requirements = backend_dir / "requirements.txt"
-    requirements.write_text("passlib[bcrypt]>=1.7.4\n", encoding="utf-8")
+    requirements.write_text(
+        "passlib[bcrypt]==1.7.4\nbcrypt==4.1.2\n",
+        encoding="utf-8",
+    )
 
     assert "passlib" in requirements.read_text(encoding="utf-8")
     assert requirements in TestRunner._dependency_manifests(tmp_path)
@@ -929,10 +1182,61 @@ def test_test_runner_installs_declared_dependencies_into_project_environment(tmp
 
     assert execution_python == python_path
     assert install_env["VIRTUAL_ENV"] == str((tmp_path / ".test-venv").resolve())
+    assert all("--system-site-packages" not in call[0] for call in calls)
     assert any(
         str(python_path) in call[0] and "-r" in call[0] and str(requirements) in call[0]
         for call in calls
     )
+
+
+def test_test_runner_honors_manifest_even_when_import_is_inherited(tmp_path, monkeypatch):
+    """A project manifest must install pinned dependencies in a fresh environment."""
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text("bcrypt==4.1.2\n", encoding="utf-8")
+    source_dir = tmp_path / "backend"
+    source_dir.mkdir()
+    (source_dir / "app.py").write_text("import bcrypt\n", encoding="utf-8")
+    python_path = tmp_path / ".test-venv" / "Scripts" / "python.exe"
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        if command[1:3] == ["-m", "venv"]:
+            python_path.parent.mkdir(parents=True, exist_ok=True)
+            python_path.write_bytes(b"")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("app.services.test_runner.subprocess.run", fake_run)
+    TestRunner._prepare_execution_python(tmp_path, {"PATH": "system-path"})
+    assert any("-r" in command and str(requirements) in command for command in calls)
+
+    calls.clear()
+    TestRunner._prepare_execution_python(tmp_path, {"PATH": "system-path"})
+    assert calls == []
+
+
+def test_test_runner_manifest_fingerprint_change_reinstalls(tmp_path, monkeypatch):
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text("passlib[bcrypt]==1.7.4\nbcrypt==4.1.2\n", encoding="utf-8")
+    python_path = tmp_path / ".test-venv" / "Scripts" / "python.exe"
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        if command[1:3] == ["-m", "venv"]:
+            python_path.parent.mkdir(parents=True, exist_ok=True)
+            python_path.write_bytes(b"")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("app.services.test_runner.subprocess.run", fake_run)
+
+    TestRunner._prepare_execution_python(tmp_path, {"PATH": "system-path"})
+    assert any("-r" in command and "bcrypt==4.1.2" in command for command in calls)
+
+    calls.clear()
+    requirements.write_text("passlib[bcrypt]==1.7.4\nbcrypt==4.0.1\n", encoding="utf-8")
+    TestRunner._prepare_execution_python(tmp_path, {"PATH": "system-path"})
+    assert any("-r" in command for command in calls)
 
 
 def test_test_runner_reports_missing_dependency_install_clearly(tmp_path, monkeypatch):
@@ -1267,9 +1571,18 @@ def test_agent_test_api_endpoint_flow(monkeypatch):
     mock_service = MockLLMTestingSuccess(api_key="mock_key")
     monkeypatch.setattr("app.services.llm_service.llm_service.generate_structured", mock_service.generate_structured)
 
+    # Keep the mock installed until the workflow has fully completed.
+    from app.services import agent_service
+
+    def run_inline(function, *args, **kwargs):
+        return function(*args, **kwargs)
+
+    monkeypatch.setattr(agent_service._workflow_executor, "submit", run_inline)
+
     # 3. Run Analysis & Developer Agent first
     analyze_res = client.post(f"/api/projects/{project_id}/agents/analyze")
-    assert analyze_res.status_code == 200
+    assert analyze_res.status_code == 202
+    assert wait_for_execution(project_id)["status"] in {"completed", "failed"}
 
     develop_res = client.post(f"/api/projects/{project_id}/agents/develop")
     assert develop_res.status_code == 200

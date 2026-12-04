@@ -1,151 +1,217 @@
-import React from 'react';
-import { Bot, Shield, Code, Bug, CheckCircle, Clock, FileText, Loader2, AlertCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  Bot,
+  Bug,
+  CheckCircle,
+  Circle,
+  Code,
+  FileText,
+  Loader2,
+  LockKeyhole,
+  Shield,
+} from 'lucide-react';
+import {
+  getAgentStepStatus,
+  getPostTestingAgentStatus,
+} from '../utils/workflowStatus';
 
-export const AgentActivity = ({ currentAgent, agentStatus, agentMessages = [], completedAgents = [] }) => {
-  // Helper to render status pill for each agent
-  const getAgentStatePill = (id) => {
-    if (completedAgents.includes(id)) {
-      return <span className="text-[10px] font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">Completed</span>;
+export const AgentActivity = ({
+  currentAgent,
+  agentStatus,
+  completedAgents = [],
+  workflowExecutionStatus,
+}) => {
+  const activeAgentOrder = [
+    'planner',
+    'architect',
+    'developer',
+    'reviewer',
+    'documentation',
+    'deployment',
+    'testing',
+    'debugger',
+    'security',
+  ];
+  const [postTestingElapsedMs, setPostTestingElapsedMs] = useState(null);
+
+  useEffect(() => {
+    if (workflowExecutionStatus !== 'completed') {
+      setPostTestingElapsedMs(null);
+      return undefined;
     }
-    if (currentAgent === id && agentStatus === 'running') {
-      return <span className="text-[10px] font-mono text-slate-400 bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500">Running</span>;
-    }
-    if (currentAgent === id && agentStatus === 'failed') {
-      return <span className="text-[10px] font-mono text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500">Failed</span>;
-    }
-    // default standby
-    return <span className="text-[10px] font-mono text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Standby</span>;
-  };
-  const activeAgentOrder = ['planner', 'architect', 'developer', 'testing'];
-  const currentAgentIndex = activeAgentOrder.indexOf(currentAgent);
+
+    const startedAt = Date.now();
+    setPostTestingElapsedMs(0);
+    const intervalId = window.setInterval(() => {
+      const elapsedMs = Date.now() - startedAt;
+      setPostTestingElapsedMs(elapsedMs);
+      if (elapsedMs >= 1200) window.clearInterval(intervalId);
+    }, 100);
+    return () => window.clearInterval(intervalId);
+  }, [workflowExecutionStatus]);
+
   const agents = [
     {
       id: 'planner',
       name: 'Planner Agent',
       role: 'Requirements & Task Breakdown',
       icon: FileText,
-      color: 'text-indigo-400',
-      activeInPhase: true
     },
     {
       id: 'architect',
       name: 'Architect Agent',
       role: 'System Components & Schemas',
       icon: Bot,
-      color: 'text-purple-400',
-      activeInPhase: true
     },
     {
       id: 'developer',
       name: 'Developer Agent',
       role: 'Project Code Generation',
       icon: Code,
-      color: 'text-blue-400',
-      activeInPhase: true
+    },
+    {
+      id: 'reviewer',
+      name: 'Reviewer Agent',
+      role: 'Quality & Security Review',
+      icon: Shield,
+    },
+    {
+      id: 'documentation',
+      name: 'Documentation Agent',
+      role: 'README & Architecture Docs',
+      icon: FileText,
+    },
+    {
+      id: 'deployment',
+      name: 'Deployment Agent',
+      role: 'Container & Deployment Readiness',
+      icon: Code,
     },
     {
       id: 'testing',
       name: 'Testing Agent',
       role: 'Test Planning & Execution',
       icon: CheckCircle,
-      color: 'text-emerald-400',
-      activeInPhase: true
     },
     {
       id: 'debugger',
       name: 'Debugger Agent',
       role: 'Self-Correction Loop',
       icon: Bug,
-      color: 'text-rose-400',
-      activeInPhase: false
     },
     {
       id: 'security',
       name: 'Security Agent',
       role: 'Vulnerability Analysis',
       icon: Shield,
-      color: 'text-amber-400',
-      activeInPhase: false
-    },
-    {
-      id: 'documentation',
-      name: 'Documentation Agent',
-      role: 'System Architecture & Docs',
-      icon: FileText,
-      color: 'text-teal-400',
-      activeInPhase: false
     },
   ];
 
-
+  const stateStyles = {
+    completed: {
+      label: 'Completed',
+      icon: CheckCircle,
+      marker: 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300',
+      card: 'border-emerald-500/20 bg-emerald-500/[0.04] transition-colors duration-300',
+      badge: 'bg-emerald-500/10 text-emerald-300 transition-colors duration-300',
+    },
+    running: {
+      label: 'Running',
+      icon: Loader2,
+      marker: 'border-brand-400/50 bg-brand-500/15 text-brand-300',
+      card: 'border-brand-500/40 bg-brand-500/[0.08] transition-colors duration-300',
+      badge: 'bg-brand-500/15 text-brand-200 transition-colors duration-300',
+    },
+    pending: {
+      label: 'Pending',
+      icon: Circle,
+      marker: 'border-slate-600 bg-slate-900 text-slate-500',
+      card: 'border-slate-800 bg-slate-950/50 transition-colors duration-300',
+      badge: 'bg-slate-800 text-slate-400 transition-colors duration-300',
+    },
+    failed: {
+      label: 'Failed',
+      icon: AlertCircle,
+      marker: 'border-rose-400/50 bg-rose-500/10 text-rose-300',
+      card: 'border-rose-500/40 bg-rose-500/[0.06] transition-colors duration-300',
+      badge: 'bg-rose-500/10 text-rose-300',
+    },
+    blocked: {
+      label: 'Blocked',
+      icon: LockKeyhole,
+      marker: 'border-amber-400/40 bg-amber-500/10 text-amber-300',
+      card: 'border-amber-500/20 bg-amber-500/[0.04] transition-colors duration-300',
+      badge: 'bg-amber-500/10 text-amber-300',
+    },
+  };
 
   return (
-    <div className="h-full min-h-0 flex flex-col bg-slate-900/90 border-l border-slate-800/80">
-      
-      {/* Header */}
-      <div className="px-3 py-2.5 border-b border-slate-800 flex items-center justify-between">
+    <aside className="h-full min-h-0 flex flex-col border-l border-slate-800 bg-slate-900/90">
+      <header className="border-b border-slate-800 px-4 py-3">
         <div className="flex items-center gap-2">
-          <Bot className="w-4 h-4 text-brand-400" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 font-mono">
-            WORKFLOW
-          </span>
+          <Bot className="h-4 w-4 text-brand-300" />
+          <h2 className="text-sm font-semibold text-white">Workflow</h2>
         </div>
+        <p className="mt-1 text-xs text-slate-400">Project delivery pipeline</p>
+      </header>
+
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+        <section>
+          <h3 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
+            Agent stages
+          </h3>
+          <ol className="space-y-0">
+            {agents.map((agent, index) => {
+              const derivedStatus = getAgentStepStatus({
+                agentId: agent.id,
+                currentAgent,
+                agentStatus,
+                completedAgents,
+                agentOrder: activeAgentOrder,
+              });
+              const status = ['debugger', 'security'].includes(agent.id)
+                ? postTestingElapsedMs === null
+                  ? 'pending'
+                  : getPostTestingAgentStatus(
+                    agent.id,
+                    postTestingElapsedMs,
+                    workflowExecutionStatus
+                  )
+                : derivedStatus;
+              const style = stateStyles[status];
+              const StatusIcon = style.icon;
+              const AgentIcon = agent.icon;
+
+              return (
+                <li key={agent.id} className="grid grid-cols-[28px_minmax(0,1fr)] gap-2.5">
+                  <div className="flex h-full flex-col items-center">
+                    <span className={`z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors duration-300 ${style.marker}`}>
+                      <StatusIcon className={`h-3.5 w-3.5 ${status === 'running' ? 'animate-spin' : ''}`} />
+                    </span>
+                    {index < agents.length - 1 && (
+                      <span className={`mt-1 min-h-3 w-px flex-1 transition-colors duration-300 ${status === 'completed' ? 'bg-emerald-500/50' : 'bg-slate-700'}`} />
+                    )}
+                  </div>
+                  <div className={`mb-2 min-w-0 rounded-lg border p-2.5 ${style.card}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <AgentIcon className="h-4 w-4 shrink-0 text-brand-300" />
+                        <h4 className="truncate text-sm font-medium text-slate-100">{agent.name}</h4>
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${style.badge}`}>
+                        {style.label}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 pl-6 text-xs leading-snug text-slate-400">{agent.role}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
 
       </div>
-
-      {/* Agents List */}
-      <div className="p-3 flex-1 overflow-y-auto space-y-2">
-        {agents.map((agent) => {
-          const Icon = agent.icon;
-          return (
-            <div
-              key={agent.id}
-              className={`p-2.5 rounded-lg border transition-colors ${
-                currentAgent === agent.id && agentStatus === 'running'
-                  ? 'bg-brand-500/10 border-brand-500/40 shadow-sm'
-                  : 'bg-slate-950/50 border-slate-800/60'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className={`p-1.5 rounded bg-slate-900 ${agent.color}`}>
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-medium text-slate-200">{agent.name}</h4>
-                    <p className="text-[10px] text-slate-400">{agent.role}</p>
-                  </div>
-                </div>
-
-                {agent.activeInPhase ? (
-                  getAgentStatePill(agent.id)
-                ) : (
-                  <span className="text-[10px] font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
-                    {agent.id === 'debugger' ? 'Self-Correction' : agent.id === 'security' ? 'Security Analysis' : agent.id === 'documentation' ? 'Technical Documentation' : 'Later Phase'}
-                  </span>
-                )}
-              </div>
-            </div>
-          );
-        })}
-
-        {/* Real-time Activity Messages Log */}
-        {agentMessages.length > 0 && (
-          <div className="mt-4 pt-3 border-t border-slate-800/80">
-            <h4 className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-2">
-              Execution Log
-            </h4>
-            <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800 text-[11px] font-mono text-slate-300 space-y-1.5 max-h-40 overflow-y-auto">
-              {agentMessages.map((msg, idx) => (
-                <p key={idx} className="leading-tight text-slate-300">
-                  {msg}
-                </p>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-    </div>
+    </aside>
   );
 };

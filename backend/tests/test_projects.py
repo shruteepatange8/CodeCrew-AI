@@ -1,7 +1,58 @@
 from fastapi.testclient import TestClient
 from app.main import app
+from app.services import project_service
 
 client = TestClient(app)
+
+PROJECT_PAYLOAD = {
+    "name": "Idempotent Project",
+    "description": "Ensure repeated saves are safe.",
+    "requirement": "Create a project with an idempotent save request.",
+    "technology_stack": "React, FastAPI",
+}
+
+
+def test_repeated_project_creation_request_returns_the_same_project():
+    headers = {"Idempotency-Key": "project-save-request-1"}
+    first = client.post("/api/projects", json=PROJECT_PAYLOAD, headers=headers)
+    second = client.post("/api/projects", json=PROJECT_PAYLOAD, headers=headers)
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert second.json()["id"] == first.json()["id"]
+    projects = client.get("/api/projects").json()
+    assert sum(project["id"] == first.json()["id"] for project in projects) == 1
+
+
+def test_project_creation_key_cannot_be_reused_for_different_details():
+    headers = {"Idempotency-Key": "project-save-request-2"}
+    first = client.post("/api/projects", json=PROJECT_PAYLOAD, headers=headers)
+    changed_payload = {**PROJECT_PAYLOAD, "name": "Different Project"}
+    second = client.post("/api/projects", json=changed_payload, headers=headers)
+
+    assert first.status_code == 201
+    assert second.status_code == 409
+    assert "different project details" in second.json()["detail"]
+
+
+def test_retry_after_post_commit_index_failure_does_not_duplicate_project(monkeypatch):
+    headers = {"Idempotency-Key": "project-save-request-3"}
+
+    def fail_indexing(*_args, **_kwargs):
+        raise RuntimeError("index store unavailable")
+
+    monkeypatch.setattr(project_service, "safe_index_project", fail_indexing)
+    failed_response = client.post("/api/projects", json=PROJECT_PAYLOAD, headers=headers)
+
+    assert failed_response.status_code == 500
+    assert "could not be confirmed" in failed_response.json()["detail"].lower()
+
+    monkeypatch.setattr(project_service, "safe_index_project", lambda *_args, **_kwargs: None)
+    retry_response = client.post("/api/projects", json=PROJECT_PAYLOAD, headers=headers)
+
+    assert retry_response.status_code == 201
+    projects = client.get("/api/projects").json()
+    assert sum(project["id"] == retry_response.json()["id"] for project in projects) == 1
 
 
 def test_project_crud_lifecycle():

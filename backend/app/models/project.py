@@ -13,6 +13,7 @@ class Project(Base):
     requirement = Column(Text, nullable=False)
     technology_stack = Column(String(255), nullable=False, default="React, FastAPI, PostgreSQL")
     status = Column(String(50), nullable=False, default="draft", index=True)
+    owner_id = Column(String(128), nullable=True, index=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(
         DateTime(timezone=True),

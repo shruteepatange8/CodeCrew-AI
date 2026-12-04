@@ -8,6 +8,30 @@ class ProjectGenerator:
     """Safely generates and persists project files for a project workspace."""
 
     @staticmethod
+    def _allows_empty_content(relative_path: str, language: str) -> bool:
+        normalized_path = relative_path.replace("\\", "/")
+        return (
+            PurePosixPath(normalized_path).name == "__init__.py"
+            and normalized_path.lower().endswith("__init__.py")
+            and language.lower() in {"python", "py"}
+        )
+
+    @classmethod
+    def validate_file_entry(cls, project_id: str, file_entry: Dict[str, Any]) -> None:
+        if not isinstance(file_entry, dict):
+            raise ValueError("Each generated file must be an object.")
+        relative_path = file_entry.get("path")
+        if not relative_path:
+            raise ValueError("Each generated file requires a path.")
+        cls.resolve_workspace_path(project_id, relative_path)
+        content = file_entry.get("content")
+        language = str(file_entry.get("language") or "").strip()
+        if not isinstance(content, str):
+            raise ValueError(f"Generated file content is empty or invalid: {relative_path}")
+        if not content.strip() and not cls._allows_empty_content(relative_path, language):
+            raise ValueError(f"Generated file content is empty or invalid: {relative_path}")
+
+    @staticmethod
     def get_workspace_root(project_id: str) -> Path:
         if (
             not isinstance(project_id, str)
@@ -48,21 +72,23 @@ class ProjectGenerator:
         workspace_root = cls.get_workspace_root(project_id)
         workspace_root.mkdir(parents=True, exist_ok=True)
 
-        for file_entry in files:
-            relative_path = file_entry.get("path")
-            if not relative_path:
-                raise ValueError("Each generated file requires a path.")
+        file_entries = list(files)
+        for file_entry in file_entries:
+            cls.validate_file_entry(project_id, file_entry)
 
+        for file_entry in file_entries:
+            relative_path = file_entry["path"]
+            content = file_entry["content"]
             target_path = cls.resolve_workspace_path(project_id, relative_path)
             target_path.parent.mkdir(parents=True, exist_ok=True)
-            target_path.write_text(file_entry.get("content", ""), encoding="utf-8")
+            target_path.write_text(content, encoding="utf-8")
 
             generated.append({
                 "path": relative_path,
                 "file_type": file_entry.get("type", "source"),
                 "language": file_entry.get("language", "text"),
                 "purpose": file_entry.get("purpose", ""),
-                "content": file_entry.get("content", ""),
+                "content": content,
                 "workspace_path": str(target_path),
             })
 

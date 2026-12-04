@@ -16,10 +16,18 @@ export const AuthProvider = ({ children }) => {
   const [initializing, setInitializing] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
-      setInitializing(false);
-    });
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      (nextUser) => {
+        setUser(nextUser);
+        setInitializing(false);
+      },
+      (authError) => {
+        console.error('Failed to restore Firebase authentication state:', authError);
+        setUser(null);
+        setInitializing(false);
+      }
+    );
 
     return unsubscribe;
   }, []);
@@ -28,14 +36,27 @@ export const AuthProvider = ({ children }) => {
     const credential = await createUserWithEmailAndPassword(auth, email, password);
     if (name.trim()) {
       await updateProfile(credential.user, { displayName: name.trim() });
-      setUser(credential.user);
     }
+    setUser(credential.user);
     return credential.user;
   };
 
-  const signIn = (email, password) => signInWithEmailAndPassword(auth, email, password);
-  const signInWithGoogle = () => signInWithPopup(auth, googleProvider);
-  const signOut = () => firebaseSignOut(auth);
+  const signIn = async (email, password) => {
+    const credential = await signInWithEmailAndPassword(auth, email, password);
+    setUser(credential.user);
+    return credential;
+  };
+
+  const signInWithGoogle = async () => {
+    const credential = await signInWithPopup(auth, googleProvider);
+    setUser(credential.user);
+    return credential;
+  };
+
+  const signOut = async () => {
+    await firebaseSignOut(auth);
+    setUser(null);
+  };
 
   return (
     <AuthContext.Provider

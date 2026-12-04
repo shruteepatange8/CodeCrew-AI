@@ -50,9 +50,15 @@ class Settings(BaseSettings):
     LLM_API_KEY: str = ""
     LLM_BASE_URL: str = ""
     LLM_MODEL: str = ""
+    LLM_MAX_RETRIES: int = 3
+    LLM_RETRY_BASE_DELAY_SECONDS: float = 0.5
+    LLM_RETRY_MAX_DELAY_SECONDS: float = 15.0
 
     # Gemini compatibility settings
     GEMINI_API_KEY: str = ""
+    GEMINI_API_KEY_2: str = ""
+    GEMINI_API_KEY_3: str = ""
+    GEMINI_API_KEY_4: str = ""
     GEMINI_MODEL: str = "gemini-3.8-flash"
     # 300s: SSL handshake takes ~2s on this network; a 32768-token Developer Agent response
     # can take up to 3-5 minutes to stream. This is a bounded upper limit, not indefinite.
@@ -61,6 +67,18 @@ class Settings(BaseSettings):
 
     # Test Execution Settings (Phase 4)
     TEST_EXECUTION_TIMEOUT_SECONDS: int = 60
+    DEBUG_MAX_ITERATIONS: int = 3
+    REVIEWER_MONITOR_ONLY: bool = True
+    SELF_CORRECTION_DISABLED: bool = True
+
+    # Retrieval-augmented generation settings
+    RAG_CHROMA_PATH: str = "./rag_data/chroma"
+    RAG_EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
+    RAG_CHUNK_SIZE: int = 1200
+    RAG_CHUNK_OVERLAP: int = 180
+    RAG_TOP_K: int = 6
+    RAG_RELEVANCE_THRESHOLD: float = 0.2
+    RAG_MAX_CONTEXT_CHARS: int = 24000
 
     model_config = SettingsConfigDict(
         env_file=str(ENV_PATH),

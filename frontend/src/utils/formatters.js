@@ -20,21 +20,30 @@ export const getStatusConfig = (status) => {
         border: 'border-amber-500/30',
         dot: 'bg-amber-400'
       };
+    case 'queued':
+      return {
+        label: 'Queued',
+        bg: 'bg-brand-500/10',
+        text: 'text-brand-300',
+        border: 'border-brand-500/30',
+        dot: 'bg-brand-400'
+      };
     case 'planning':
       return {
         label: 'Planning',
-        bg: 'bg-blue-500/10',
-        text: 'text-blue-400',
-        border: 'border-blue-500/30',
-        dot: 'bg-blue-400'
+        bg: 'bg-brand-500/10',
+        text: 'text-brand-300',
+        border: 'border-brand-500/30',
+        dot: 'bg-brand-400'
       };
+    case 'developing':
     case 'in_progress':
       return {
-        label: 'In Progress',
-        bg: 'bg-indigo-500/10',
-        text: 'text-indigo-400',
-        border: 'border-indigo-500/30',
-        dot: 'bg-indigo-400'
+        label: status.toLowerCase() === 'developing' ? 'Developing' : 'In Progress',
+        bg: 'bg-brand-500/10',
+        text: 'text-brand-300',
+        border: 'border-brand-500/30',
+        dot: 'bg-brand-400'
       };
     case 'completed':
       return {
@@ -43,6 +52,14 @@ export const getStatusConfig = (status) => {
         text: 'text-emerald-400',
         border: 'border-emerald-500/30',
         dot: 'bg-emerald-400'
+      };
+    case 'failed':
+      return {
+        label: 'Failed',
+        bg: 'bg-rose-500/10',
+        text: 'text-rose-400',
+        border: 'border-rose-500/30',
+        dot: 'bg-rose-400'
       };
     default:
       return {

@@ -57,8 +57,8 @@ class GeneratedTestFile(BaseModel):
 
 class TestingOutput(BaseModel):
     __test__ = False
-    test_summary: str = Field(..., description="Overview of the test strategy and coverage")
-    test_suites: List[TestSuite] = Field(..., description="Structured test suites and cases")
+    test_summary: str = Field(..., min_length=1, description="Overview of the test strategy and coverage")
+    test_suites: List[TestSuite] = Field(..., min_length=1, description="Structured test suites and cases")
     test_files: List[GeneratedTestFile] = Field(
         ...,
         min_length=1,
@@ -108,6 +108,7 @@ class AgentTestingResponse(BaseModel):
     test_summary: TestRunSummary
     test_results: List[TestResultItem] = Field(default_factory=list)
     test_files: List[str] = Field(default_factory=list)
+    test_plan: Optional[Any] = None
     agent_messages: List[str] = Field(default_factory=list)
     error: Optional[str] = None
 

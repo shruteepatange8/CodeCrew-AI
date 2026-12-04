@@ -1,22 +1,26 @@
 import json
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import List
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 import logging
 
+from app.dependencies.auth import get_current_user
 from app.database.session import get_db
 from app.schemas.agent_testing import TestRunDetailResponse, TestResultItem
 from app.services import agent_service
+from app.models.project import Project
 
-router = APIRouter(prefix="/projects", tags=["Tests"])
+router = APIRouter(prefix="/projects", tags=["Tests"], dependencies=[Depends(get_current_user)])
 logger = logging.getLogger(__name__)
 
 
 @router.get("/{project_id}/tests/runs", response_model=List[TestRunDetailResponse], summary="Get Project Test Runs")
-def get_project_test_runs(project_id: str, db: Session = Depends(get_db)):
+def get_project_test_runs(project_id: str, db: Session = Depends(get_db), current_user: str = Depends(get_current_user)):
     """
     Retrieve all historical test execution runs for a project.
     """
+    if not db.query(Project).filter(Project.id == project_id, Project.owner_id == current_user).first():
+        raise HTTPException(status_code=404, detail="Project not found.")
     runs = agent_service.get_project_test_runs(db, project_id)
     response_list = []
     for r in runs:
@@ -59,10 +63,12 @@ def get_project_test_runs(project_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{project_id}/tests/runs/{run_id}", response_model=TestRunDetailResponse, summary="Get Test Run Details")
-def get_test_run_detail(project_id: str, run_id: str, db: Session = Depends(get_db)):
+def get_test_run_detail(project_id: str, run_id: str, db: Session = Depends(get_db), current_user: str = Depends(get_current_user)):
     """
     Retrieve detailed results and raw output for a specific test run.
     """
+    if not db.query(Project).filter(Project.id == project_id, Project.owner_id == current_user).first():
+        raise HTTPException(status_code=404, detail="Project not found.")
     test_run, results = agent_service.get_test_run_by_id(db, project_id, run_id)
 
     test_plan_data = None
@@ -117,10 +123,12 @@ def get_test_run_detail(project_id: str, run_id: str, db: Session = Depends(get_
 
 
 @router.get("/{project_id}/tests/results", response_model=List[TestResultItem], summary="Get Latest Test Results")
-def get_project_test_results(project_id: str, db: Session = Depends(get_db)):
+def get_project_test_results(project_id: str, db: Session = Depends(get_db), current_user: str = Depends(get_current_user)):
     """
     Retrieve individual test case results from the latest test run for a project.
     """
+    if not db.query(Project).filter(Project.id == project_id, Project.owner_id == current_user).first():
+        raise HTTPException(status_code=404, detail="Project not found.")
     results = agent_service.get_project_test_results(db, project_id)
     return [
         TestResultItem(

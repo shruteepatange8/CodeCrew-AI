@@ -47,7 +47,7 @@ export default function App() {
       />
       <Route
         path="/create"
-        element={<ProtectedLayout><CreateProjectPage /></ProtectedLayout>}
+        element={<ProtectedLayout hideFooter={true}><CreateProjectPage /></ProtectedLayout>}
       />
       <Route
         path="/workspace/:id"

@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # CodeCrew AI — Multi-Agent Software Engineering Platform
 
 > **Current Phase: Phase 5 — Debugger / Self-Correction**
@@ -104,6 +103,9 @@ DATABASE_URL=postgresql://codecrew:codecrew_secret_password@localhost:5432/codec
 # Reserved for Future Phases
 LLM_API_KEY=your_llm_api_key_here
 LLM_MODEL=gpt-4o
+
+# Debugger self-correction limit (0-8; default 3)
+DEBUG_MAX_ITERATIONS=3
 ```
 
 ---
@@ -116,7 +118,8 @@ failures, sends only the failing test, traceback, and relevant generated source
 to the configured LLM provider, and validates exact source patches before
 writing them. Python patches must remain syntactically valid.
 
-Debugging is bounded to three iterations. Absolute paths, traversal, symlink
+Debugging is bounded by `DEBUG_MAX_ITERATIONS` (default three, maximum eight).
+Absolute paths, traversal, symlink
 targets, missing files, stale `original_code`, invalid syntax, test edits, and
 shell execution are rejected. Each iteration is recorded in `debug_sessions`
 with its root cause, affected files, patch status, and retest result.
@@ -145,10 +148,12 @@ source venv/bin/activate
 pip install -r requirements.txt
 
 # Start FastAPI dev server
-uvicorn app.main:app --reload --port 8000
+python run_dev.py
 ```
-Backend server will run at: `http://localhost:8000`  
-Swagger API Docs: `http://localhost:8000/docs`
+`python run_dev.py` enables Uvicorn reload for backend source changes while excluding
+`backend/generated_projects/`, generated virtual environments, caches, databases, and test reports.
+Backend server will run at: `http://localhost:8001`
+Swagger API Docs: `http://localhost:8001/docs`
 
 #### 2. Frontend Setup (React + Vite)
 
@@ -204,6 +209,3 @@ Update `backend/.env` with `DATABASE_URL=postgresql://codecrew:codecrew_secret_p
 - **Phase 2 — Multi-Agent Crew & Workflows**: Implement Architect, Developer, Tester, Debugger, and Security agents using LangGraph.
 - **Phase 3 — Code Indexing & RAG**: Implement vector storage and codebase context retrieval.
 - **Phase 4 — Execution & Security Sandbox**: Automated container execution, test runner, and security vulnerability scanning.
-=======
-# codecrew-ai
->>>>>>> 850f1526136ae88df52c735d9312a62af8718c84

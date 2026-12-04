@@ -1,5 +1,5 @@
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ComponentSpec(BaseModel):
@@ -30,9 +30,16 @@ class APIEndpointSpec(BaseModel):
 
 
 class ArchitecturePlan(BaseModel):
-    architecture_summary: str = Field(..., description="Executive overview of system architecture")
-    components: List[ComponentSpec] = Field(..., description="System architectural components")
+    architecture_summary: str = Field(..., min_length=1, description="Executive overview of system architecture")
+    components: List[ComponentSpec] = Field(..., min_length=1, description="System architectural components")
     data_models: List[DataEntity] = Field(..., description="Database entities and relational schemas")
     api_endpoints: List[APIEndpointSpec] = Field(..., description="REST API route definitions")
-    project_structure: List[str] = Field(..., description="Proposed directory and file tree")
-    technology_decisions: List[str] = Field(..., description="Rationale for major technology stack choices")
+    project_structure: List[str] = Field(..., min_length=1, description="Proposed directory and file tree")
+    technology_decisions: List[str] = Field(..., min_length=1, description="Rationale for major technology stack choices")
+
+    @field_validator("architecture_summary")
+    @classmethod
+    def architecture_summary_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("architecture_summary must not be blank.")
+        return value

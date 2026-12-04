@@ -9,7 +9,7 @@ export const ProjectPlanView = ({ plan }) => {
           <ListTodo className="w-10 h-10 text-slate-400 mx-auto mb-3" />
           <p className="text-sm font-semibold text-slate-300">No Project Plan Generated Yet</p>
           <p className="text-xs text-slate-400 mt-1 max-w-sm">
-            Click "Run AI Analysis" to trigger the Planner Agent to break down requirements into development tasks.
+            Project tasks will appear after the Planner Agent completes the project workflow.
           </p>
         </div>
       </div>

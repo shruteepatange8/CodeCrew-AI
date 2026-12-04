@@ -13,7 +13,7 @@ class ReviewFinding(BaseModel):
 
 
 class ReviewOutput(BaseModel):
-    review_summary: str = Field(..., description="Overall quality review summary")
+    review_summary: str = Field(..., min_length=1, description="Overall quality review summary")
     quality_status: str = Field(default="passed", description="passed or failed")
     findings: List[ReviewFinding] = Field(default_factory=list, description="Review findings")
 

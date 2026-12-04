@@ -1,15 +1,17 @@
 import React, { useMemo } from 'react';
-import { Code2, Play, Info } from 'lucide-react';
+import { Code2, Info } from 'lucide-react';
 
-export const CodeEditor = ({ activeFile, fileContent, fileName }) => {
-  const resolvedContent = useMemo(() => {
-    if (!fileContent) {
-      return `// Viewing file: ${fileName || 'generated-file'}\n// No file content is available yet.`;
-    }
-    return fileContent;
-  }, [fileContent, fileName]);
+export const CodeEditor = ({
+  activeFile,
+  fileContent,
+  fileName,
+  loading = false,
+  error = null,
+  hasFile = Boolean(activeFile)
+}) => {
+  const resolvedContent = typeof fileContent === 'string' ? fileContent : '';
 
-  const lines = resolvedContent.split('\n');
+  const lines = useMemo(() => resolvedContent.split('\n'), [resolvedContent]);
   const displayName = fileName || activeFile || 'generated-file';
 
   return (
@@ -27,33 +29,36 @@ export const CodeEditor = ({ activeFile, fileContent, fileName }) => {
             <Info className="w-3 h-3" />
             <span>Generated Code</span>
           </span>
-          <button
-            disabled
-            className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-800 text-slate-400 rounded text-xs opacity-60 cursor-not-allowed"
-          >
-            <Play className="w-3 h-3" />
-            <span>Run</span>
-          </button>
         </div>
       </div>
 
       <div className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-slate-300">
-        <table className="w-full border-collapse">
-          <tbody>
-            {lines.map((line, idx) => (
-              <tr key={idx} className="hover:bg-slate-900/50">
-                <td className="w-10 text-right pr-4 select-none text-slate-400 border-r border-slate-800/60 font-mono text-[11px]">
-                  {idx + 1}
-                </td>
-                <td className="pl-4 whitespace-pre">
-                  <span className={line.startsWith('#') || line.startsWith('//') ? 'text-slate-400 italic' : ''}>
-                    {line}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {loading ? (
+          <div role="status" className="text-slate-400">Loading file content...</div>
+        ) : error ? (
+          <div role="alert" className="text-rose-300">{error}</div>
+        ) : !hasFile ? (
+          <div className="text-slate-500">No generated files are available yet.</div>
+        ) : resolvedContent.length === 0 ? (
+          <div className="text-slate-500">This file is empty.</div>
+        ) : (
+          <table className="w-full border-collapse">
+            <tbody>
+              {lines.map((line, idx) => (
+                <tr key={idx} className="hover:bg-slate-900/50">
+                  <td className="w-10 text-right pr-4 select-none text-slate-400 border-r border-slate-800/60 font-mono text-[11px]">
+                    {idx + 1}
+                  </td>
+                  <td className="pl-4 whitespace-pre">
+                    <span className={line.startsWith('#') || line.startsWith('//') ? 'text-slate-400 italic' : ''}>
+                      {line}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   );

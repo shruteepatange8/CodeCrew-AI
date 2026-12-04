@@ -1,25 +1,59 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, FolderGit2, RefreshCw, AlertCircle } from 'lucide-react';
+import { Plus, Search, FolderGit2, RefreshCw, AlertCircle, Activity, FileText, CheckCircle2 } from 'lucide-react';
 import { useProjects } from '../hooks/useProjects';
 import { ProjectCard } from '../components/ProjectCard';
 import { LoadingSpinner } from '../components/LoadingSpinner';
+import { getStatusConfig } from '../utils/formatters';
 
 export const Dashboard = () => {
   const { projects, loading, error, fetchProjects, deleteProject } = useProjects();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
+  const activeStatuses = new Set(['queued', 'planning', 'developing', 'in_progress']);
 
   const filteredProjects = projects.filter((project) => {
+    const status = project.status?.toLowerCase() || '';
     const matchesSearch =
       project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      project.requirement.toLowerCase().includes(searchQuery.toLowerCase());
+      (project.requirement || '').toLowerCase().includes(searchQuery.toLowerCase());
     
     const matchesStatus =
-      filterStatus === 'all' || project.status.toLowerCase() === filterStatus.toLowerCase();
+      filterStatus === 'all' || status === filterStatus;
 
     return matchesSearch && matchesStatus;
   });
+  const statusFilters = Array.from(new Set(
+    projects.map((project) => project.status?.toLowerCase()).filter(Boolean)
+  )).sort();
+  const metrics = [
+    { label: 'Total Projects', value: projects.length, icon: FolderGit2, tone: 'neutral' },
+    {
+      label: 'Active Projects',
+      value: projects.filter((project) => activeStatuses.has(project.status?.toLowerCase())).length,
+      icon: Activity,
+      tone: 'brand',
+    },
+    {
+      label: 'Drafts',
+      value: projects.filter((project) => project.status?.toLowerCase() === 'draft').length,
+      icon: FileText,
+      tone: 'amber',
+    },
+    {
+      label: 'Completed',
+      value: projects.filter((project) => project.status?.toLowerCase() === 'completed').length,
+      icon: CheckCircle2,
+      tone: 'emerald',
+    },
+  ];
+  const metricTones = {
+    neutral: { icon: 'bg-slate-800 text-slate-300', value: 'text-white' },
+    brand: { icon: 'bg-brand-500/10 text-brand-300', value: 'text-brand-300' },
+    amber: { icon: 'bg-amber-500/10 text-amber-300', value: 'text-amber-300' },
+    emerald: { icon: 'bg-emerald-500/10 text-emerald-300', value: 'text-emerald-300' },
+  };
+  const hasFilters = searchQuery.length > 0 || filterStatus !== 'all';
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -56,40 +90,20 @@ export const Dashboard = () => {
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 mb-1">Total Projects</p>
-            <p className="text-2xl font-bold text-white font-mono">{projects.length}</p>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-brand-500/10 text-brand-400 flex items-center justify-center">
-            <FolderGit2 className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 mb-1">Draft Requirements</p>
-            <p className="text-2xl font-bold text-amber-400 font-mono">
-              {projects.filter((p) => p.status === 'draft').length}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        {metrics.map(({ label, value, icon: Icon, tone }) => (
+          <div key={label} className="rounded-xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium text-slate-300">{label}</p>
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${metricTones[tone].icon}`}>
+                <Icon className="h-4 w-4" />
+              </span>
+            </div>
+            <p className={`mt-3 text-3xl font-semibold tracking-tight ${metricTones[tone].value}`}>
+              {value}
             </p>
           </div>
-          <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
-          </div>
-        </div>
-
-        <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs text-slate-400 mb-1">Active Workspaces</p>
-            <p className="text-2xl font-bold text-emerald-400 font-mono">
-              {projects.filter((p) => p.status !== 'draft').length}
-            </p>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* Filters & Search */}
@@ -106,19 +120,24 @@ export const Dashboard = () => {
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-          {['all', 'draft', 'planning', 'in_progress', 'completed'].map((status) => (
-            <button
-              key={status}
-              onClick={() => setFilterStatus(status)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors whitespace-nowrap ${
-                filterStatus === status
-                  ? 'bg-slate-800 text-white border border-slate-700'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-              }`}
-            >
-              {status.replace('_', ' ')}
-            </button>
-          ))}
+          {['all', ...statusFilters].map((status) => {
+            const config = status === 'all' ? null : getStatusConfig(status);
+            return (
+              <button
+                key={status}
+                onClick={() => setFilterStatus(status)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  filterStatus === status
+                    ? status === 'all'
+                      ? 'border-brand-500/40 bg-brand-500/10 text-brand-200'
+                      : `${config.bg} ${config.text} ${config.border}`
+                    : 'border-transparent text-slate-400 hover:border-slate-800 hover:bg-slate-900 hover:text-slate-200'
+                }`}
+              >
+                {config?.label || 'All projects'}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -151,19 +170,35 @@ export const Dashboard = () => {
           <div className="w-12 h-12 rounded-xl bg-slate-800/80 text-slate-400 flex items-center justify-center mx-auto mb-4">
             <FolderGit2 className="w-6 h-6" />
           </div>
-          <h3 className="text-sm font-semibold text-white mb-1">No Projects Found</h3>
+          <h3 className="text-sm font-semibold text-white mb-1">
+            {hasFilters ? 'No matching projects' : 'No projects yet'}
+          </h3>
           <p className="text-xs text-slate-400 mb-6 max-w-sm mx-auto">
-            {searchQuery
-              ? `No projects match "${searchQuery}". Try adjusting your filters.`
+            {hasFilters
+              ? 'Try another search or clear the selected status filter.'
               : 'Create your first project requirement to start building with CodeCrew AI.'}
           </p>
-          <Link
-            to="/create"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-medium hover:bg-brand-500 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create New Project</span>
-          </Link>
+          <div className="flex items-center justify-center gap-3">
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setFilterStatus('all');
+                }}
+                className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+              >
+                Clear filters
+              </button>
+            )}
+            <Link
+              to="/create"
+              className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-brand-400"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create New Project</span>
+            </Link>
+          </div>
         </div>
       )}
 

@@ -10,7 +10,7 @@ class DocumentationArtifact(BaseModel):
 
 
 class DocumentationOutput(BaseModel):
-    project_summary: str = Field(..., description="Documentation project summary")
-    files: List[DocumentationArtifact] = Field(..., description="Documentation files")
+    project_summary: str = Field(..., min_length=1, description="Documentation project summary")
+    files: List[DocumentationArtifact] = Field(..., min_length=1, description="Documentation files")
 
     model_config = ConfigDict(from_attributes=True)

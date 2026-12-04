@@ -4,27 +4,25 @@ import {
   XCircle,
   AlertTriangle,
   Clock,
-  Play,
   Loader2,
   Terminal,
   ChevronRight,
   ShieldAlert,
   FileCode2,
   Filter,
-  Layers,
   Sparkles,
   Bug
 } from 'lucide-react';
 
 export const TestingView = ({
   testRun,
+  testPlan = null,
+  testingStatus = null,
+  testingErrors = [],
   testResults = [],
-  running = false,
-  onRunTests,
-  onDebug,
-  debugging = false,
   debugResult = null,
-  hasGeneratedFiles = true
+  loading = false,
+  loadError = null
 }) => {
   const [selectedTestId, setSelectedTestId] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all'); // all, passed, failed, error
@@ -48,6 +46,8 @@ export const TestingView = ({
     testResults.find((r) => (r.test_id || r.id || r.test_name) === selectedTestId) ||
     filteredResults[0] ||
     testResults[0];
+  const testSuites = Array.isArray(testPlan?.test_suites) ? testPlan.test_suites : [];
+  const testFiles = Array.isArray(testPlan?.test_files) ? testPlan.test_files : [];
 
   const getStatusPill = (status) => {
     switch (status) {
@@ -115,45 +115,35 @@ export const TestingView = ({
               </button>
             )}
 
-            {testRun && (testRun.failed_tests ?? testRun.failed ?? 0) > 0 && (
-              <button
-                onClick={onDebug}
-                disabled={debugging}
-                className="flex items-center gap-2 px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold text-xs disabled:opacity-50"
-              >
-                <Bug className="w-3.5 h-3.5" />
-                {debugging ? 'Debugging...' : 'Debug Failures'}
-              </button>
-            )}
-
-            <button
-              onClick={onRunTests}
-              disabled={running || !hasGeneratedFiles}
-              className="flex items-center gap-2 px-4 py-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-xs shadow-md shadow-emerald-600/30 transition-all disabled:opacity-50"
-            >
-              {running ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Executing Tests...</span>
-                </>
-              ) : (
-                <>
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Run Test Suite</span>
-                </>
-              )}
-            </button>
           </div>
 
           {debugResult && (
             <div className="mx-6 mt-4 rounded-xl border border-violet-500/30 bg-violet-500/10 p-4 text-xs font-mono text-slate-200">
               <div className="flex items-center justify-between">
                 <strong className="text-violet-300">Phase 5 Debugger</strong>
-                <span>Debug Iteration: {debugResult.debug_iterations}/3</span>
+                {Number.isInteger(debugResult.debug_iterations) && (
+                  <span>Debug Iteration: {debugResult.debug_iterations}</span>
+                )}
               </div>
+              {(debugResult.debugging_status || debugResult.status) && (
+                <p className="mt-2">
+                  <span className="text-slate-400">Debugger Status:</span>{' '}
+                  {debugResult.debugging_status || debugResult.status}
+                </p>
+              )}
               {debugResult.root_causes?.[0] && <p className="mt-2"><span className="text-slate-400">Root Cause:</span> {debugResult.root_causes[0]}</p>}
               {debugResult.affected_files?.length > 0 && <p className="mt-1"><span className="text-slate-400">Affected Files:</span> {debugResult.affected_files.join(', ')}</p>}
-              <p className="mt-1"><span className="text-slate-400">Retest Result:</span> {debugResult.final_test_status}</p>
+              {debugResult.applied_patches?.length > 0 && (
+                <p className="mt-1">
+                  <span className="text-slate-400">Applied Corrections:</span>{' '}
+                  {debugResult.applied_patches.join(', ')}
+                </p>
+              )}
+              {debugResult.final_test_status && (
+                <p className="mt-1">
+                  <span className="text-slate-400">Retest Result:</span> {debugResult.final_test_status}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -197,6 +187,63 @@ export const TestingView = ({
         </div>
       </div>
 
+      {testPlan && typeof testPlan === 'object' && (
+        <section
+          aria-label="Persisted test plan"
+          className="mx-6 mt-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4 text-xs text-slate-300"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold uppercase tracking-wider text-slate-200">
+              Testing Agent Plan
+            </h3>
+            {testingStatus && <span className="font-mono text-slate-400">{testingStatus}</span>}
+          </div>
+          {testPlan.test_summary && (
+            <p className="mt-2 text-slate-300">{testPlan.test_summary}</p>
+          )}
+          {testSuites.length > 0 && (
+            <ul className="mt-2 space-y-1">
+              {testSuites.map((suite, index) => (
+                <li key={`${suite.name || 'suite'}-${index}`}>
+                  <span className="text-emerald-300">{suite.name || 'Test suite'}</span>
+                  {suite.description && <span className="text-slate-400"> — {suite.description}</span>}
+                  {Array.isArray(suite.test_cases) && (
+                    <span className="ml-1 text-slate-500">({suite.test_cases.length} cases)</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {testFiles.length > 0 && (
+            <p className="mt-2 text-slate-400">
+              Generated test files: {testFiles.map((file) => file.path).filter(Boolean).join(', ')}
+            </p>
+          )}
+          {testingErrors.length > 0 && (
+            <ul role="alert" className="mt-2 space-y-1 text-rose-300">
+              {testingErrors.map((error, index) => (
+                <li key={`${index}-${typeof error === 'string' ? error : JSON.stringify(error)}`}>
+                  {typeof error === 'string' ? error : JSON.stringify(error)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {testRun?.error && (
+        <div className="mx-6 mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs font-mono text-amber-100">
+          <div className="font-semibold text-amber-300">Test execution did not start</div>
+          <pre className="mt-2 whitespace-pre-wrap break-words text-amber-100">{testRun.error}</pre>
+        </div>
+      )}
+
+      {loadError && (
+        <div role="alert" className="mx-6 mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs font-mono text-rose-100">
+          Test history could not be refreshed: {loadError}
+        </div>
+      )}
+
       {/* Raw Output Terminal Modal / Drawer */}
       {showLogs && (
         <div className="bg-slate-900 border-b border-slate-800 p-4 max-h-48 overflow-y-auto">
@@ -219,13 +266,18 @@ export const TestingView = ({
       )}
 
       {/* Main Body */}
-      {testResults.length === 0 && !running ? (
+      {loading ? (
+        <div role="status" className="flex-1 flex items-center justify-center gap-2 p-8 text-sm text-slate-400">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span>Loading persisted test results...</span>
+        </div>
+      ) : testResults.length === 0 ? (
         <div className="flex-1 flex items-center justify-center p-8 text-center text-slate-400">
           <div>
             <FileCode2 className="w-12 h-12 text-slate-400 mx-auto mb-3 opacity-60" />
             <h3 className="text-sm font-semibold text-slate-200">No Tests Executed Yet</h3>
             <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
-              Click <strong className="text-slate-300">"Run Test Suite"</strong> to invoke the Testing Agent.
+              Test results will appear here after the workflow Testing Agent completes.
               It will analyze generated APIs, write pytest test files, and execute them safely.
             </p>
           </div>
